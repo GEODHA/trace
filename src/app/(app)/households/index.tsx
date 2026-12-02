@@ -9,7 +9,7 @@ export default function Households() {
     <>
       <h1>Households</h1>
       <p>
-        <Link href="/households/new">+ New household</Link>
+        <Link href="/households/new" className="button-link">+ New household</Link>
       </p>
       <section>
         <p className="muted">The 50 most recent visits.</p>

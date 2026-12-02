@@ -23,8 +23,8 @@ export function AccessNotes({ pendingOnly = false }: { pendingOnly?: boolean }) 
   if (sup === 'pending') notes.push(['warn', 'Supervisor access is waiting for approval. Once approved, the Complete tab lets you fill in missing survey answers. You can submit reports meanwhile.']);
   if (adm === 'pending') notes.push(['warn', 'Admin access is waiting for approval. You can submit reports meanwhile.']);
   if (!pendingOnly) {
-    if (sup === 'rejected') notes.push(['warn', 'Supervisor access was not approved. Contact the Geodha team if this is a mistake.']);
-    if (adm === 'rejected') notes.push(['warn', 'Admin access was not approved. Contact the Geodha team if this is a mistake.']);
+    if (sup === 'rejected') notes.push(['warn', 'Supervisor access was not approved. Contact the GEODHA team if this is a mistake.']);
+    if (adm === 'rejected') notes.push(['warn', 'Admin access was not approved. Contact the GEODHA team if this is a mistake.']);
     if (sup === 'approved' && adm !== 'approved') notes.push(['ok', 'Supervisor access approved: you can complete survey entries in the Complete tab.']);
     if (adm === 'approved') notes.push(['ok', 'Admin access approved: you can view and export field data, and complete survey entries.']);
   }

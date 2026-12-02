@@ -28,7 +28,7 @@ Running it again skips entries already imported, so edits made in the app are ke
 
 **Dashboard.** Date range and route filters; totals and segregation; tables by route and by day; route-days missing an entry; a map of blackspots and households; a photo gallery; visits per link worker; CSV exports of entries, blackspots and households.
 
-The interface works on phones and desktops, in light and dark mode.
+The interface works on phones and desktops, in light and dark mode, and follows the Geodha design language described in [DESIGN.md](DESIGN.md). Maps outline the pilot wards.
 
 ## How it works
 
@@ -62,16 +62,19 @@ Trace runs in the same Firebase project as the Geodha app and shares its account
 ```
 src/app/                    Screens (expo-router), plain HTML elements
 src/lib.ts                  Firebase client, auth, reads, callables, photo and GPS capture, CSV
-src/ui.tsx                  Photo and map components
+src/ui.tsx                  Photo, map, brand mark and icon components
 src/form.tsx                Renders a reporting form; src/camera.tsx is the live geotagged camera
 src/drafts.ts               Report drafts in IndexedDB and their submission
 firebase/functions/src/shared/forms.ts   The reporting forms and their validation
-src/styles.css              The stylesheet, light and dark mode
+src/styles.css              The stylesheet and design tokens, light and dark mode (see DESIGN.md)
+src/data/ward-boundaries.json  Outlines of the pilot wards, drawn on the maps
+public/                     Served as is: the Geodha logo and the Inter font
 firebase/functions/src/     Cloud Functions (index.ts) and shared/schemas.ts, used by the app too
 firebase/*.rules            Firestore and Storage security rules
 functions/api/              Cloudflare Pages Function for reverse geocoding
 scripts/bootstrap.mjs       Create the first super admin and seed vehicles and generator types
 scripts/import-commercial.mjs  Import the Google Form survey responses
+scripts/import-wards.mjs    Copy the pilot ward outlines from the Geodha app
 scripts/smoke-test.mjs      End-to-end checks of roles, rules and functions against the emulators
 ```
 

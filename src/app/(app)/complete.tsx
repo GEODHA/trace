@@ -4,7 +4,7 @@ import { STREETS, formById, validateAnswers } from '@shared/forms';
 import { WARDS, type ReportDoc, type WardId } from '@shared/schemas';
 import { drafts } from '@/drafts';
 import { fmtDate, load, toast, useAuth, useLoad } from '@/lib';
-import { Wait } from '@/ui';
+import { MAP_COLORS, MapView, Wait } from '@/ui';
 
 const form = formById('commercial-generator')!;
 const label = (id: string) => (form.fields.find((f) => f.id === id) as { label?: string } | undefined)?.label ?? id;
@@ -33,6 +33,7 @@ export default function Complete() {
   const [onlyMissing, setOnlyMissing] = useState(true);
   const [street, setStreet] = useState('');
   const [search, setSearch] = useState('');
+  const [showMap, setShowMap] = useState(false);
   const q = useLoad(() => Promise.all([load.commercial(ward), drafts.mine(user!.uid)]), [ward]);
 
   const rows = useMemo(() => {
@@ -93,6 +94,28 @@ export default function Complete() {
           <input type="search" aria-label="Search" placeholder="Search name" value={search} onChange={(e) => setSearch(e.target.value)} style={{ flex: 1 }} />
         </div>
       </div>
+
+      <details className="map-toggle" onToggle={(e) => setShowMap(e.currentTarget.open)}>
+        <summary>Show on the ward map</summary>
+        {/* Leaflet needs a visible container, so the map mounts only once this is opened. */}
+        {showMap ? (
+          <MapView
+            focus={ward}
+            points={shown
+              .filter((r) => r.location)
+              .map((r) => ({
+                ...r.location!,
+                color: r.missing.length ? MAP_COLORS.locked : MAP_COLORS.available,
+                popup: [r.title ?? 'No name', r.street || 'Street not recorded', r.missing.length ? `${r.missing.length} answers missing` : 'Complete'].join('\n'),
+              }))}
+          />
+        ) : null}
+        <p className="muted small">
+          <span className="dot" style={{ background: MAP_COLORS.locked }} />
+          Missing answers <span className="dot" style={{ background: MAP_COLORS.available, marginLeft: 12 }} />
+          Complete. Entries without a location are not shown.
+        </p>
+      </details>
 
       {!rows.length ? (
         <p className="muted">No survey entries for this ward yet.</p>

@@ -62,7 +62,7 @@ export default function Submissions() {
   return (
     <>
       <h1>Field data</h1>
-      <section className="row">
+      <section className="row filters-bar">
         <label>
           From
           <input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} />
@@ -154,7 +154,7 @@ export default function Submissions() {
 
       <section>
         <h2>Map</h2>
-        <MapView points={points} />
+        <MapView points={points} focus={ward} />
       </section>
 
       <section>

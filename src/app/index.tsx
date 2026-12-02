@@ -40,8 +40,14 @@ export default function Index() {
     <div className="page">
       <main className="narrow">
         <header className="brand">
-          <h1>Geodha Trace</h1>
-          <p className="muted">Field reporting for ward sanitation teams</p>
+          {/* The logo artwork is dark on light, so it sits on a paper chip in both themes. */}
+          <span className="logo-chip">
+            <img src="/brand/geodha-logo.png" alt="GEODHA" width={204} height={68} />
+          </span>
+          <h1>
+            Trace<span className="dot-accent">.</span>
+          </h1>
+          <p className="lede">Field reporting for ward sanitation teams.</p>
         </header>
         {status === 'loading' ? (
           <p className="muted">Loading…</p>
@@ -49,7 +55,7 @@ export default function Index() {
           <>
             <h2>Set up your profile</h2>
             <p className="muted">
-              Signed in as <b>{user?.email}</b>. This takes a few seconds and is needed once.
+              Signed in as <b>{user?.email}</b>. Needed once.
             </p>
             <ProfileForm submitText="Start reporting" />
             <p>
@@ -79,6 +85,7 @@ function SignIn() {
 
   return (
     <section className="signin">
+      <h2>Sign in</h2>
       <button
         type="button"
         className="google"
@@ -155,8 +162,8 @@ function Preview() {
   const [open, setOpen] = useState(FORMS[0]?.id);
   return (
     <>
-      <h2 className="preview-title">Preview the reporting forms</h2>
-      <p className="muted">Sign in to fill them in. Photos are taken live and tagged with your location, and unfinished reports are saved as drafts on your phone.</p>
+      <h2 className="preview-title">Forms</h2>
+      <p className="muted small">Sign in to fill them in. Drafts save on your phone as you go.</p>
       {FORMS.map((f) => (
         <details key={f.id} className="card preview" open={open === f.id} onToggle={(e) => (e.currentTarget.open ? setOpen(f.id) : null)}>
           <summary>

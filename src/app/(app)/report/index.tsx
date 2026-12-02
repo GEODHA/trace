@@ -4,7 +4,7 @@ import { wardName } from '@shared/schemas';
 import { drafts } from '@/drafts';
 import { fmtDate, load, useAuth, useLoad } from '@/lib';
 import { AccessNotes } from '@/profile';
-import { Wait } from '@/ui';
+import { Icon, Wait } from '@/ui';
 
 const commercial = formById('commercial-generator')!;
 
@@ -51,9 +51,14 @@ export default function ReportHome() {
       <div className="form-cards">
         {FORMS.map((f) => (
           <button key={f.id} className="form-card" onClick={() => void start(f.id)}>
+            <span className="form-card-icon">
+              <Icon name={f.id === 'building-owner' ? 'home' : 'report'} size={26} />
+            </span>
             <b>{f.title}</b>
             <span className="muted">{f.description}</span>
-            <span className="ok">Start new →</span>
+            <span className="form-card-go">
+              Start new <Icon name="arrow" size={18} />
+            </span>
           </button>
         ))}
       </div>
