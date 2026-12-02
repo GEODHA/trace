@@ -15,9 +15,10 @@ Everything below lives in [`src/styles.css`](src/styles.css). Use its tokens; ne
 ## Logo
 
 - Files: [`public/brand/geodha-logo.png`](public/brand/geodha-logo.png) (mark and wordmark, from Geodha's `assets/images/LOGO_Text_PNG.png`), [`assets/brand/icon.png`](assets/brand/icon.png) (app icon) and [`assets/brand/favicon.png`](assets/brand/favicon.png).
-- The full logo is dark artwork on white. Always put it on the white **logo chip** (`.logo-chip`), in both themes. Don't recolour, stretch or crop it.
-- Inside the app the mark is drawn by `<BrandMark />` in [`src/ui.tsx`](src/ui.tsx), an SVG copy of the icon. Its fills stay brand yellow `#FFCC00`, leaf green `#66CC00` and water blue `#0099FF`; the outline follows `--logo-ink`, which turns light in dark mode. These three colours belong to the logo only, never to the interface.
-- The product name is **Trace**, shown as the wordmark "Trace / by Geodha" in the top bar.
+- **For now, screens carry no logo and no GEODHA name**, so new partners feel free to use Trace as their own tool. Only the browser tab title and the app icon name GEODHA. The files stay here for when that changes.
+- The full logo is dark artwork on white. If it comes back, put it on a white chip in both themes; don't recolour, stretch or crop it.
+- The mark is also drawn by `<BrandMark />` in [`src/ui.tsx`](src/ui.tsx), an SVG copy of the icon. Its fills stay brand yellow `#FFCC00`, leaf green `#66CC00` and water blue `#0099FF`; the outline follows `--logo-ink`, which turns light in dark mode. These three colours belong to the logo only, never to the interface.
+- The product name is **Trace**, shown only as the title of the sign-in page.
 
 ## Colour
 
@@ -69,7 +70,7 @@ Text on `--primary` uses `--primary-fg`. Keep body text at 4.5:1 contrast or bet
 All are plain elements with classes; there is no component library.
 
 - **Page.** `.page` scrolls (Expo's reset blocks body scrolling) and holds a `<main>` up to 1160px wide. Use `.narrow` (600px) for single-column forms.
-- **Top bar and tabs.** On screens wider than 720px the wordmark and section tabs sit in a sticky top bar; the active tab is a green pill. On phones the tabs move to a floating, outlined bar at the bottom with an icon over each label. Labels always stay visible. `main` already has bottom padding to clear it.
+- **Navigation.** On screens wider than 720px the section tabs sit in a sticky top bar; the active tab is a green pill. On phones they move to a bar docked edge to edge at the bottom, with one rule on top and no shadow, so it reads as part of the screen frame rather than another card; each tab is an icon over its label, and labels always stay visible. `.page.has-tabs > main` has enough bottom padding to scroll the last item clear of the bar.
 - **Icons.** `<Icon name="…" />` from `src/ui.tsx`: 24px grid, 2px round stroke, `currentColor`. Add new icons to `ICONS` in the same style. Don't use emoji as icons.
 - **Card.** `<section>`, `form.card` or `.card`: surface, 2px ink border, `--r-lg`, `--shadow-md`. A row of filters uses `section.filters-bar` (no shadow), so it reads as a toolbar.
 - **Buttons.** Default `<button>` is the paper outline button with a small shadow. `button.primary` is green, `button.big` is 54px tall for the main action, `button.link` looks like a link. A link that acts as a button uses `.button-link`. Pressing a button slides it onto its shadow.

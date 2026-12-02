@@ -85,8 +85,8 @@ export const DONT_KNOW = "Don't know";
 export const RESIDENTIAL = 'Apartment / PG / residential';
 /** "Not available": the surveyor could not get this answer. */
 export const NA = 'N.A.';
-const GBA = 'GBA';
-const PRIVATE = 'Private vendor';
+export const GBA = 'GBA';
+export const PRIVATE = 'Private vendor';
 const COLLECTED = [GBA, PRIVATE];
 /** Other ways waste is handled, asked as an optional extra since version 3. */
 const OTHER_DISPOSAL = ['Kabadiwala / waste picker', 'Composting on site', 'Mixed with residential bins', 'Burning', 'Dumping on road / vacant plot'];

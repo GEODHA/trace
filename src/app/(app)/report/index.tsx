@@ -34,7 +34,6 @@ export default function ReportHome() {
       {todo.data ? (
         <Link href="/complete" className="banner-link">
           <b>{todo.data} survey entries in your ward are missing answers</b>
-          <br />
           <span className="muted">Tap to complete them →</span>
         </Link>
       ) : null}

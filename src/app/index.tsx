@@ -13,10 +13,6 @@ export default function Index() {
     <div className="page">
       <main className="narrow">
         <header className="brand">
-          {/* The logo artwork is dark on light, so it sits on a paper chip in both themes. */}
-          <span className="logo-chip">
-            <img src="/brand/geodha-logo.png" alt="GEODHA" width={204} height={68} />
-          </span>
           <h1>
             Trace<span className="dot-accent">.</span>
           </h1>

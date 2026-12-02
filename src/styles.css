@@ -126,15 +126,11 @@ a { font-weight: 600; text-underline-offset: 3px; text-decoration-thickness: 2px
 
 :focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; border-radius: 6px; }
 
-/* ---------- Top bar and navigation ---------- */
+/* ---------- Navigation: a top bar of sections on wide screens, a bar docked at the bottom on phones ---------- */
+/* No logo or title: the app stays unbranded. */
 .topbar { border-bottom: var(--border) solid var(--ink); background: var(--surface); }
-.topbar-in { max-width: 1160px; margin: 0 auto; padding: var(--s-2) var(--s-4); display: flex; align-items: center; gap: var(--s-4); }
-.wordmark { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; }
-.wordmark b { display: block; font-size: 20px; line-height: 1; letter-spacing: -0.6px; }
-.wordmark small { display: block; font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.4px; text-transform: uppercase; margin-top: 2px; }
-.brand-mark { display: block; flex-shrink: 0; }
-
-nav.tabs { display: flex; flex-wrap: wrap; gap: var(--s-1); align-items: center; margin-left: auto; }
+.topbar-in { max-width: 1160px; margin: 0 auto; padding: var(--s-2) var(--s-4); display: flex; align-items: center; }
+nav.tabs { display: flex; flex-wrap: wrap; gap: var(--s-1); align-items: center; }
 nav.tabs a {
   display: inline-flex; gap: 6px; align-items: center; min-height: 40px; padding: 0 14px;
   border: var(--border) solid transparent; border-radius: var(--r-pill);
@@ -149,21 +145,21 @@ nav.tabs a.active { background: var(--primary); border-color: var(--ink); color:
   .topbar { position: sticky; top: 0; z-index: 900; }
 }
 
-/* Phones: the wordmark stays on top and the sections move to a floating bar at the bottom. */
 @media (max-width: 720px) {
-  .has-tabs > main { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
-  .topbar { border-bottom: 0; background: transparent; }
-  .topbar-in { padding: 10px var(--s-3) 0; }
+  /* The bar is edge to edge with a single rule on top, so it reads as part of the screen frame,
+     not as one more card. Pages get enough bottom padding to scroll their last item clear of it. */
+  .topbar { border: 0; background: none; }
+  .topbar-in { padding: 0; }
   nav.tabs {
-    position: fixed; z-index: 900; left: var(--s-3); right: var(--s-3); bottom: calc(var(--s-3) + env(safe-area-inset-bottom));
-    flex-wrap: nowrap; justify-content: space-between; gap: 2px; overflow-x: auto; scrollbar-width: none;
-    padding: 6px; margin: 0;
-    background: var(--surface); border: var(--border) solid var(--ink); border-radius: var(--r-lg); box-shadow: var(--shadow-md);
+    position: fixed; z-index: 900; left: 0; right: 0; bottom: 0;
+    flex-wrap: nowrap; justify-content: space-around; gap: 2px; overflow-x: auto; scrollbar-width: none;
+    padding: 6px var(--s-2) calc(6px + env(safe-area-inset-bottom)); margin: 0;
+    background: var(--surface); border-top: var(--border) solid var(--ink);
   }
   nav.tabs::-webkit-scrollbar { display: none; }
   nav.tabs a {
-    flex: 1 0 60px; flex-direction: column; justify-content: center; gap: 2px; min-height: 54px; padding: 4px 2px;
-    border-radius: var(--r-md); font-size: 11px; font-weight: 600; line-height: 1.1; text-align: center;
+    flex: 1 0 60px; max-width: 120px; flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 2px;
+    border: 0; border-radius: var(--r-sm); font-size: 11px; font-weight: 600; line-height: 1.1; text-align: center;
   }
   nav.tabs a.active { box-shadow: none; }
   h1 { font-size: 28px; margin: var(--s-4) 0 var(--s-2); }
@@ -282,6 +278,10 @@ tfoot td { font-weight: 700; border-bottom: 0; border-top: var(--border) solid v
 .leaflet-container { font: inherit; }
 .leaflet-popup-content-wrapper { background: var(--surface); color: var(--ink); border: var(--border) solid var(--ink); border-radius: var(--r-sm); box-shadow: var(--shadow-sm); }
 .leaflet-popup-tip { background: var(--surface); border: var(--border) solid var(--ink); box-shadow: none; }
+.map-popup { display: grid; gap: 2px; min-width: 180px; }
+.map-popup div:first-child { font-weight: 700; }
+.map-popup button { margin-top: var(--s-2); min-height: 40px; font-size: 14px; }
+.leaflet-container .map-popup button.primary { color: var(--primary-fg); }
 .leaflet-bar { border: var(--border) solid var(--ink) !important; border-radius: var(--r-sm) !important; box-shadow: var(--shadow-sm) !important; overflow: hidden; }
 .leaflet-container .leaflet-bar a, .leaflet-container .leaflet-bar a * { background: var(--surface); color: var(--ink) !important; border-color: var(--line) !important; }
 .ward-outline { stroke: var(--primary-text); fill: var(--primary); }
@@ -307,8 +307,6 @@ details.map-toggle > summary { cursor: pointer; font-weight: 700; color: var(--p
 .brand { padding: var(--s-6) 0 var(--s-1); }
 .brand h1 { font-size: 44px; letter-spacing: -2px; margin: var(--s-4) 0 0; }
 .dot-accent { color: var(--primary); }
-.logo-chip { display: inline-flex; background: #ffffff; border: var(--border) solid var(--ink); border-radius: var(--r-md); box-shadow: var(--shadow-sm); padding: 2px 4px; overflow: hidden; }
-.logo-chip img { display: block; width: 204px; height: 68px; object-fit: contain; margin: -4px -22px; }
 .signin { display: grid; gap: var(--s-3); text-align: left; box-shadow: var(--shadow-lg); }
 .signin h2 { margin: 0; }
 .signin > p { margin: 0 0 var(--s-2); }
@@ -451,6 +449,8 @@ a.banner-link:active { transform: translate(3px, 3px); box-shadow: none; }
 /* Phones: tighter spacing so more fits on screen without crowding. */
 @media (max-width: 720px) {
   .page > main { padding: 0 var(--s-3) var(--s-6); }
+  /* Clear the bottom bar (52px items + 12px padding + 2px rule) with room to spare. */
+  .page.has-tabs > main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   h1 { font-size: 24px; margin: var(--s-3) 0 var(--s-2); }
   h2 { font-size: 18px; margin-bottom: var(--s-2); }
   section, form.card, .card { padding: 14px; margin: var(--s-3) 0; box-shadow: var(--shadow-sm); }

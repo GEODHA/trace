@@ -119,14 +119,31 @@ export interface MapPoint {
   lng: number;
   color: string;
   popup: string;
+  /** With `onPick` on the map, the popup offers a button that passes this id back. */
+  id?: string;
 }
 
 /**
  * OpenStreetMap with coloured circle markers and pilot-ward outlines, centred on Bengaluru until
- * there is something to show. `focus` picks one ward to emphasise and zoom to.
+ * there is something to show. `focus` picks one ward to emphasise and zoom to. With `onPick`, a
+ * point's popup has a button (`pickLabel`) that hands its `id` back, e.g. to open that entry.
  */
-export function MapView({ points, wards = MAPPED_WARDS, focus }: { points: MapPoint[]; wards?: readonly string[]; focus?: string | null }) {
+export function MapView({
+  points,
+  wards = MAPPED_WARDS,
+  focus,
+  onPick,
+  pickLabel = 'Open',
+}: {
+  points: MapPoint[];
+  wards?: readonly string[];
+  focus?: string | null;
+  onPick?: (id: string) => void;
+  pickLabel?: string;
+}) {
   const el = useRef<HTMLDivElement>(null);
+  const pick = useRef(onPick);
+  pick.current = onPick;
   const map = useRef<{ map: L.Map; outlines: L.LayerGroup; markers: L.LayerGroup }>(null);
   const wardKey = wards.join(',');
   // Callers rebuild `points` on every render; redraw (and re-zoom) only when the points really change.
@@ -166,8 +183,19 @@ export function MapView({ points, wards = MAPPED_WARDS, focus }: { points: MapPo
       if (on) focusBounds = focusBounds ? focusBounds.extend(poly.getBounds()) : poly.getBounds();
     }
     for (const p of points) {
-      L.circleMarker([p.lat, p.lng], { radius: 7, color: MAP_INK, weight: 2, fillColor: p.color, fillOpacity: 1 })
-        .bindPopup(p.popup.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`).replace(/\n/g, '<br>'))
+      // Built from DOM nodes, so the text never needs escaping.
+      const box = document.createElement('div');
+      box.className = 'map-popup';
+      for (const line of p.popup.split('\n')) box.append(Object.assign(document.createElement('div'), { textContent: line }));
+      const pickable = !!p.id && !!pick.current;
+      if (pickable) {
+        const button = Object.assign(document.createElement('button'), { type: 'button', className: 'primary', textContent: pickLabel });
+        button.addEventListener('click', () => pick.current?.(p.id!));
+        box.append(button);
+      }
+      // Pickable points are a little bigger, so they are easy to tap.
+      L.circleMarker([p.lat, p.lng], { radius: pickable ? 9 : 7, color: MAP_INK, weight: 2, fillColor: p.color, fillOpacity: 1 })
+        .bindPopup(box)
         .addTo(markers);
     }
     // Zoom to the points, and to the emphasised ward(s) when one is chosen or there are no points.
