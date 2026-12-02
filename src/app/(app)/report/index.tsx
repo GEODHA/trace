@@ -3,17 +3,22 @@ import { FORMS, formById, validateAnswers } from '@shared/forms';
 import { wardName } from '@shared/schemas';
 import { drafts } from '@/drafts';
 import { fmtDate, load, useAuth, useLoad } from '@/lib';
+import { AccessNotes } from '@/profile';
 import { Wait } from '@/ui';
 
 const commercial = formById('commercial-generator')!;
 
 export default function ReportHome() {
-  const { user, profile } = useAuth();
+  const { user, profile, canComplete } = useAuth();
   const mine = useLoad(() => drafts.mine(user!.uid), [user?.uid]);
   const sent = useLoad(load.myReports, []);
   const todo = useLoad(
-    () => (profile ? load.commercial(profile.ward).then((all) => all.filter((r) => validateAnswers(commercial, r.answers).missing.length).length) : Promise.resolve(0)),
-    [profile?.ward],
+    // Shared entries are readable only with Complete access; others just see their own reports.
+    () =>
+      profile && canComplete
+        ? load.commercial(profile.ward).then((all) => all.filter((r) => validateAnswers(commercial, r.answers).missing.length).length)
+        : Promise.resolve(0),
+    [profile?.ward, canComplete],
   );
 
   const start = async (formId: string) => {
@@ -28,9 +33,7 @@ export default function ReportHome() {
   return (
     <>
       <h1>Report</h1>
-      {profile?.adminStatus === 'pending' ? (
-        <p className="warn">Your admin access is waiting for approval. You can submit reports meanwhile.</p>
-      ) : null}
+      <AccessNotes pendingOnly />
       {!profile ? (
         <p className="warn">
           <Link href="/profile">Set up your profile</Link> to submit reports.

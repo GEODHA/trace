@@ -13,6 +13,7 @@ const NEARBY_M = 50;
 export default function FillReport() {
   const { id = '' } = useLocalSearchParams<{ id: string }>();
   const uid = useAuth((s) => s.user!.uid);
+  const canComplete = useAuth((s) => s.canComplete);
   const [draft, setDraft] = useState<Draft | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<unknown>();
   const [saved, setSaved] = useState<'saved' | 'saving' | 'error'>('saved');
@@ -37,11 +38,12 @@ export default function FillReport() {
     return () => (window.removeEventListener('pagehide', flush), flush());
   }, []);
 
-  // A new commercial survey: once located, look for entries already made within 50 m.
+  // A new commercial survey: once located, look for entries already made within 50 m. Only people
+  // who may complete entries can read others' entries, so the check is skipped for everyone else.
   const form = draft ? formById(draft.formId) : undefined;
   const fix = draft?.answers.location as GeoFix | undefined;
   useEffect(() => {
-    if (!draft || draft.reportId || !form?.editable || !fix) return setNearby([]);
+    if (!draft || draft.reportId || !form?.editable || !fix || !canComplete) return setNearby([]);
     let live = true;
     load
       .commercial(draft.ward)
@@ -58,7 +60,7 @@ export default function FillReport() {
     return () => {
       live = false;
     };
-  }, [draft?.ward, fix?.lat, fix?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [draft?.ward, fix?.lat, fix?.lng, canComplete]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (draft === undefined) return <Wait error={loadError} />;
   if (!draft || !form)

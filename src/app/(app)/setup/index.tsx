@@ -208,46 +208,86 @@ function GeneratorTypes() {
   );
 }
 
-/** People who chose "Admin" in their profile ask to see the data; approving gives them the viewer role. */
+type AccessKind = 'admin' | 'supervisor';
+const ACCESS: Record<AccessKind, { title: string; field: 'adminStatus' | 'supervisorStatus'; note: string; granted: string }> = {
+  supervisor: {
+    title: 'Supervisor requests',
+    field: 'supervisorStatus',
+    note: 'Approved supervisors can complete shared survey entries in the Complete tab.',
+    granted: 'can now complete survey entries',
+  },
+  admin: {
+    title: 'Admin requests',
+    field: 'adminStatus',
+    note: 'Approved admins can view and export the field data, and complete survey entries.',
+    granted: 'can now view field data',
+  },
+};
+
+/**
+ * People who chose "Supervisor" or "Admin" in their profile ask for more than reporting: approving a
+ * supervisor opens the Complete tab, approving an admin gives the viewer role (and Complete).
+ */
 function AccessRequests() {
   const list = useLoad(load.profiles, []);
   const { busy, error, run } = useAction();
-  const decide = (p: ProfileDoc, approve: boolean) =>
+  const decide = (p: ProfileDoc, access: AccessKind, approve: boolean) =>
     run(async () => {
-      if (!approve && !window.confirm(`Remove data access for ${p.name}? They can still submit reports.`)) return;
-      await call('DecideAdmin', { uid: p.id, approve });
-      toast(approve ? `${p.name} can now view field data` : `${p.name} has no data access`);
+      const what = access === 'admin' ? 'data access' : 'supervisor access';
+      if (!approve && !window.confirm(`Remove ${what} for ${p.name}? They can still submit reports.`)) return;
+      await call('DecideAdmin', { uid: p.id, approve, access });
+      toast(approve ? `${p.name} ${ACCESS[access].granted}` : `${p.name} has no ${what}`);
       list.reload();
     });
   if (!list.data) return <Wait error={list.error} />;
-  const admins = list.data.filter((p) => p.role === 'admin' || p.adminStatus);
   const order = { pending: 0, approved: 1, rejected: 2 } as const;
-  admins.sort((a, b) => order[a.adminStatus ?? 'pending'] - order[b.adminStatus ?? 'pending']);
-  const row = (p: ProfileDoc) => (
-    <li key={p.id}>
-      <b>{p.name}</b> <span className="muted">{[p.email, p.organization, wardName(p.ward)].filter(Boolean).join(', ')}</span>
-      <br />
-      <span className={p.adminStatus === 'approved' ? 'ok' : p.adminStatus === 'rejected' ? 'muted' : 'warn'}>{label(p.adminStatus ?? 'pending')}</span>{' '}
-      {p.adminStatus !== 'approved' ? (
-        <button className="primary" disabled={busy} onClick={() => void decide(p, true)}>
-          Approve
-        </button>
-      ) : null}{' '}
-      {p.adminStatus !== 'rejected' ? (
-        <button disabled={busy} onClick={() => void decide(p, false)}>
-          {p.adminStatus === 'approved' ? 'Remove access' : 'Decline'}
-        </button>
-      ) : null}
-    </li>
-  );
+  const section = (access: AccessKind) => {
+    const { title, field, note } = ACCESS[access];
+    const people = list.data!.filter((p) => p.role === access || p[field]);
+    people.sort((a, b) => order[a[field] ?? 'pending'] - order[b[field] ?? 'pending']);
+    const pending = people.filter((p) => (p[field] ?? 'pending') === 'pending').length;
+    return (
+      <section key={access}>
+        <h2>
+          {title}
+          {pending ? <span className="chip warn-chip">{pending} waiting</span> : null}
+        </h2>
+        <p className="muted">{note}</p>
+        {people.length ? (
+          <ul className="list">
+            {people.map((p) => {
+              const status = p[field] ?? 'pending';
+              return (
+                <li key={p.id}>
+                  <b>{p.name}</b> <span className="muted">{[p.email, p.organization, wardName(p.ward)].filter(Boolean).join(', ')}</span>
+                  <br />
+                  <span className={status === 'approved' ? 'ok' : status === 'rejected' ? 'muted' : 'warn'}>{label(status)}</span>{' '}
+                  {status !== 'approved' ? (
+                    <button className="primary" disabled={busy} onClick={() => void decide(p, access, true)}>
+                      Approve
+                    </button>
+                  ) : null}{' '}
+                  {status !== 'rejected' ? (
+                    <button disabled={busy} onClick={() => void decide(p, access, false)}>
+                      {status === 'approved' ? 'Remove access' : 'Decline'}
+                    </button>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="muted">No requests yet.</p>
+        )}
+      </section>
+    );
+  };
   return (
     <>
-      <section>
-        <h2>Admin access requests</h2>
-        <p className="muted">Anyone signed in can submit reports. Only approved admins can view and export the field data.</p>
-        <Err>{error}</Err>
-        {admins.length ? <ul className="list">{admins.map(row)}</ul> : <p className="muted">No requests yet.</p>}
-      </section>
+      <p className="muted">Anyone signed in can submit reports. Supervisors and admins get more once you approve them.</p>
+      <Err>{error}</Err>
+      {section('supervisor')}
+      {section('admin')}
       <section>
         <h2>Everyone with a profile ({list.data.length})</h2>
         <div className="scroll">

@@ -215,10 +215,22 @@ export const saveProfileInputSchema = z.object({
   role: z.enum(PROFILE_ROLES, 'Choose your role'),
 });
 export type ProfileDoc = Doc<
-  z.infer<typeof saveProfileInputSchema> & { email: string | null; adminStatus: AdminStatus | null }
+  z.infer<typeof saveProfileInputSchema> & {
+    email: string | null;
+    adminStatus: AdminStatus | null;
+    /** Choosing Supervisor asks to complete shared survey entries (the Complete tab). */
+    supervisorStatus?: AdminStatus | null;
+  }
 >;
 
-export const decideAdminInputSchema = z.object({ uid: id, approve: z.boolean() });
+/** Custom claim, merged with Geodha's and traceRole, for people approved to complete shared survey entries. */
+export const COMPLETE_CLAIM = 'traceComplete';
+/** Approved supervisors and approved admins may complete shared survey entries; super admins always may. */
+export const profileCanComplete = (p?: Pick<ProfileDoc, 'adminStatus' | 'supervisorStatus'> | null) =>
+  p?.supervisorStatus === 'approved' || p?.adminStatus === 'approved';
+
+/** access: which request is decided; admin gives the viewer role, supervisor only the Complete tab. */
+export const decideAdminInputSchema = z.object({ uid: id, approve: z.boolean(), access: z.enum(['admin', 'supervisor']).default('admin') });
 
 export const submitReportInputSchema = z.object({
   formId: z.string().min(1).max(60),

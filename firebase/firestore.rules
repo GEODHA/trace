@@ -75,17 +75,23 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    function traceHasProfile() {
-      return request.auth != null && exists(/databases/$(database)/documents/trace_profiles/$(request.auth.uid));
+    // Approved supervisors (and approved admins) complete shared survey entries: the traceComplete
+    // claim, confirmed against the live profile so removed approval stops reads at once.
+    function traceCanComplete() {
+      let path = /databases/$(database)/documents/trace_profiles/$(request.auth.uid);
+      return request.auth != null
+        && request.auth.token.get('traceComplete', false) == true
+        && exists(path)
+        && (get(path).data.get('supervisorStatus', null) == 'approved' || get(path).data.get('adminStatus', null) == 'approved');
     }
 
     // Reports: admins see all; people see their own. Commercial survey entries are shared with
-    // every field user so they can be found, completed and corrected. Building surveys hold
+    // approved supervisors so they can be found, completed and corrected. Building surveys hold
     // residents' phone numbers and stay private.
     match /trace_reports/{reportId} {
       allow read: if traceCanViewAll()
         || (request.auth != null && resource.data.submittedBy == request.auth.uid)
-        || (resource.data.formId == 'commercial-generator' && traceHasProfile());
+        || (resource.data.formId == 'commercial-generator' && traceCanComplete());
       allow write: if false;
 
       match /edits/{editId} {

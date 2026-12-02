@@ -355,6 +355,7 @@ check('supervisor deleted their own blackspot', !(await getDoc(doc(admin.db, 'tr
 const field = await client('field');
 const field2 = await client('field2');
 const boss = await client('boss');
+const checker = await client('checker');
 const clientId = () => crypto.randomUUID();
 const upload = (c, path) => uploadBytes(ref(c.storage, path), jpeg, { contentType: 'image/jpeg' });
 const at = { lat: 12.9121, lng: 77.6446, accuracyM: 8 };
@@ -365,7 +366,8 @@ await expectError(
   /profile/,
 );
 await expectError('a profile needs a pilot ward', field.call('traceSaveProfile', { name: 'Field One', ward: '999', organization: 'Saahas', role: 'supervisor' }), /ward/i);
-await field.call('traceSaveProfile', { name: 'Field One', ward: '174', organization: 'SRI ANNAPOORNESWARI ASSOCIATES', role: 'supervisor' });
+const fieldProfile = await field.call('traceSaveProfile', { name: 'Field One', ward: '174', organization: 'SRI ANNAPOORNESWARI ASSOCIATES', role: 'supervisor' });
+check('choosing Supervisor asks for approval', fieldProfile.supervisorStatus === 'pending' && fieldProfile.adminStatus === null);
 await field2.call('traceSaveProfile', { name: 'Link Worker', ward: 'gba-131', organization: 'Saahas', role: 'link_worker' });
 check('a field user reads their own profile', (await getDoc(doc(field.db, 'trace_profiles', field.uid))).data()?.ward === '174');
 check('a field user cannot read another profile', !(await canRead(getDoc(doc(field.db, 'trace_profiles', field2.uid)))));
@@ -451,16 +453,54 @@ if (xlsx) {
   check('importing again skips entries already there', /Imported 0, skipped 217/.test(again));
 }
 
-const wardList = await getDocs(query(collection(field2.db, 'trace_reports'), where('formId', '==', 'commercial-generator'), where('ward', '==', '174')));
-check("a field user lists their ward's commercial survey entries", wardList.docs.some((d) => d.id === sent.id));
-check('building surveys stay private to whoever made them', !(await canRead(getDocs(query(collection(field.db, 'trace_reports'), where('formId', '==', 'building-owner'))))));
-
+// ---- Completing shared survey entries: approved supervisors (and admins) only ----
+const wardEntries = (c) => getDocs(query(collection(c.db, 'trace_reports'), where('formId', '==', 'commercial-generator'), where('ward', '==', '174')));
 const editId = clientId();
-const update = (answers, reportId = sent.id, c = field2) => c.call('traceUpdateReport', { reportId, clientId: editId, ward: '174', answers });
+const update = (answers, reportId = sent.id, c = checker) => c.call('traceUpdateReport', { reportId, clientId: editId, ward: '174', answers });
+const completeClaim = async (c) => (await c.auth.currentUser.getIdTokenResult(true)).claims.traceComplete === true;
+
+check('an unapproved supervisor cannot list shared survey entries', !(await canRead(wardEntries(field))));
+check('a link worker cannot list shared survey entries', !(await canRead(wardEntries(field2))));
+check('an unapproved supervisor still reads their own report', (await getDoc(doc(field.db, 'trace_reports', sent.id))).exists());
+check(
+  'an unapproved supervisor still lists their own reports',
+  (await getDocs(query(collection(field.db, 'trace_reports'), where('submittedBy', '==', field.uid)))).docs.some((d) => d.id === sent.id),
+);
+await expectError('an unapproved supervisor cannot update a report', update(report.answers, sent.id, field), /approval/);
+await expectError('a link worker cannot update a report', update(report.answers, sent.id, field2), /approval/);
+check('an unapproved supervisor has no Complete claim', !(await completeClaim(field)));
+
+const checkerProfile = await checker.call('traceSaveProfile', { name: 'Survey Supervisor', ward: '174', organization: 'Saahas', role: 'supervisor' });
+check('a new supervisor waits for approval', checkerProfile.supervisorStatus === 'pending');
+await expectError('only a super admin approves supervisors', field.call('traceDecideAdmin', { uid: checker.uid, approve: true, access: 'supervisor' }), /permission/);
+await adminAuth.setCustomUserClaims(checker.uid, { otherApp: true });
+await admin.call('traceDecideAdmin', { uid: checker.uid, approve: true, access: 'supervisor' });
+const checkerClaims = (await checker.auth.currentUser.getIdTokenResult(true)).claims;
+check("approving a supervisor merges the claim, keeping the other app's claims", checkerClaims.traceComplete === true && checkerClaims.otherApp === true);
+check('approving a supervisor does not give a Trace role', checkerClaims.traceRole === undefined);
+check('an approved supervisor reads their profile as approved', (await getDoc(doc(checker.db, 'trace_profiles', checker.uid))).data()?.supervisorStatus === 'approved');
+const wardList = await wardEntries(checker);
+check("an approved supervisor lists their ward's commercial survey entries", wardList.docs.some((d) => d.id === sent.id));
+check('an approved supervisor cannot list all reports', !(await canRead(getDocs(collection(checker.db, 'trace_reports')))));
+check('building surveys stay private to whoever made them', !(await canRead(getDocs(query(collection(checker.db, 'trace_reports'), where('formId', '==', 'building-owner'))))));
+check('saving the profile again keeps the approval', (await checker.call('traceSaveProfile', { name: 'Survey Supervisor', ward: '174', organization: 'Saahas', role: 'supervisor' })).supervisorStatus === 'approved');
+
+// Geodha replacing the claims loses traceComplete; restoring puts it back from the profile.
+await adminAuth.setCustomUserClaims(checker.uid, { otherApp: true });
+const restoredComplete = await checker.call('traceRestoreRole', {});
+check('a lost Complete claim is restored from the profile', restoredComplete.canComplete === true && (await completeClaim(checker)));
+
+// Approved admins may complete too: an unchanged update saves nothing.
+await admin.call('traceDecideAdmin', { uid: boss.uid, approve: true });
+check('an approved admin gets the Complete claim', await completeClaim(boss));
+check('an approved admin may use Complete', (await update(report.answers, sent.id, boss)).changed === 0);
+await admin.call('traceDecideAdmin', { uid: boss.uid, approve: false });
+check('removing admin access removes the Complete claim', !(await completeClaim(boss)));
+await expectError('a removed admin cannot update a report', update(report.answers, sent.id, boss), /approval/);
 const partial = await update({ ...report.answers, segregation: undefined, collectionFrequency: 'Alternate days', vendorName: undefined });
 const updated = (await getDoc(doc(viewer.db, 'trace_reports', sent.id))).data();
 check('another field user can complete or correct a report', partial.changed === 2 && updated?.answers.collectionFrequency === 'Alternate days');
-check('an update may leave questions blank, which stay on the missing list', updated?.missing.includes('segregation') && updated?.updatedByName === 'Link Worker');
+check('an update may leave questions blank, which stay on the missing list', updated?.missing.includes('segregation') && updated?.updatedByName === 'Survey Supervisor');
 check('the existing photo is kept on update', updated?.answers.shopPhoto?.[0]?.path === reportPhoto);
 const history = await getDocs(collection(viewer.db, 'trace_reports', sent.id, 'edits'));
 check('each update is kept in the history', history.size === 1 && history.docs[0].data().changed.collectionFrequency.from === 'Daily');
@@ -470,7 +510,7 @@ await expectError(
   update({ ...updated.answers, shopPhoto: [{ ...photo, path: `reports/${field.uid}/${clientId()}/x.jpg` }] }),
   /uploaded/,
 );
-await expectError('building surveys cannot be edited', update({ status: 'Vacant' }, locked.id, field2), /cannot be changed/);
+await expectError('building surveys cannot be edited', update({ status: 'Vacant' }, locked.id), /cannot be changed/);
 if (xlsx) {
   const legacy = (await getDoc(doc(viewer.db, 'trace_reports', 'gform_KWG-002'))).data();
   const fixed = await update({ ...legacy.answers, vendorName: 'Naveen', location: at }, 'gform_KWG-002');
@@ -478,7 +518,15 @@ if (xlsx) {
   check('an imported entry is completed, keeping its Drive photo', !fixed.missing.includes('vendorName') && after?.answers.shopPhoto?.[0]?.url === legacy.answers.shopPhoto[0].url);
 }
 
-for (const c of [field, field2, boss]) await deleteApp(c.app);
+// Removing supervisor access is enforced at once, before the token refreshes.
+await admin.call('traceDecideAdmin', { uid: checker.uid, approve: false, access: 'supervisor' });
+await expectError('a removed supervisor is refused at once by the function', update(report.answers), /approval/);
+check('a removed supervisor is refused at once by the rules', !(await canRead(wardEntries(checker))));
+const afterRemoval = (await checker.auth.currentUser.getIdTokenResult(true)).claims;
+check("removing supervisor access clears only the Complete claim", afterRemoval.traceComplete === undefined && afterRemoval.otherApp === true);
+check('a removed supervisor still reads their own profile', (await getDoc(doc(checker.db, 'trace_profiles', checker.uid))).data()?.supervisorStatus === 'rejected');
+
+for (const c of [field, field2, boss, checker]) await deleteApp(c.app);
 for (const c of [admin, sup, sup2, viewer, nobody]) await deleteApp(c.app);
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

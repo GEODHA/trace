@@ -112,6 +112,8 @@ export const traceSyncProfile = onDocumentWritten({ document: 'users/{uid}', dat
  */
 export const traceRestoreRole = onCall({ region: 'asia-south1' }, async (req) => {
   if (!req.auth) fail('unauthenticated', 'Please sign in.');
+  // The Complete tab's claim sits on the shared account too; put it back from the profile.
+  const canComplete = await syncCompleteClaim(req.auth.uid, (await db.doc(`trace_profiles/${req.auth.uid}`).get()).data() as s.ProfileDoc | undefined);
   const staff = (await db.doc(`trace_staff/${req.auth.uid}`).get()).data();
   const role: s.Role | null = staff?.active ? staff.role : null;
   const user = await auth.getUser(req.auth.uid);
@@ -121,7 +123,7 @@ export const traceRestoreRole = onCall({ region: 'asia-south1' }, async (req) =>
     else delete claims.traceRole;
     await auth.setCustomUserClaims(user.uid, claims);
   }
-  return { role };
+  return { role, canComplete };
 });
 
 export const traceUpsertVehicle = call(ADMIN, s.upsertVehicleInputSchema, async ({ uid, data }) => {
@@ -292,6 +294,25 @@ export const traceSaveHousehold = call(ENTRY, s.saveHouseholdInputSchema, async 
 // ---------- Field reporting (pilot) ----------
 // Anyone signed in may set up a profile and submit reports. Seeing the data needs a Trace role:
 // people who choose "Admin" in their profile ask for it, and a super admin approves them.
+// Completing shared survey entries needs approval too: people who choose "Supervisor" ask for it.
+// It is the traceComplete claim, not traceRole, since traceRole 'supervisor' means a route
+// supervisor for daily entries and households.
+
+/**
+ * Sets or clears the traceComplete claim to match the profile, keeping the account's other claims
+ * (Geodha's and traceRole). Returns whether the person may complete survey entries.
+ */
+async function syncCompleteClaim(uid: string, profile: s.ProfileDoc | undefined) {
+  const want = s.profileCanComplete(profile);
+  const user = await auth.getUser(uid);
+  if ((user.customClaims?.[s.COMPLETE_CLAIM] === true) !== want) {
+    const claims = { ...user.customClaims };
+    if (want) claims[s.COMPLETE_CLAIM] = true;
+    else delete claims[s.COMPLETE_CLAIM];
+    await auth.setCustomUserClaims(uid, claims);
+  }
+  return want;
+}
 
 /** A callable for any signed-in account, with or without a Trace role. */
 function signedIn<S extends z.ZodTypeAny>(schema: S, handler: (ctx: { uid: string; email: string | null; data: z.infer<S> }) => Promise<unknown>) {
@@ -310,16 +331,27 @@ export const traceSaveProfile = signedIn(s.saveProfileInputSchema, async ({ uid,
   const ref = db.doc(`trace_profiles/${uid}`);
   const snap = await ref.get();
   const prev = snap.data() as s.ProfileDoc | undefined;
-  // Choosing Admin asks for data access; an earlier decision stands until a super admin changes it.
-  const adminStatus: s.AdminStatus | null = data.role === 'admin' ? (prev?.adminStatus ?? 'pending') : (prev?.adminStatus === 'approved' ? 'approved' : null);
-  await ref.set({ ...data, email, adminStatus, updatedAt: now(), ...created(snap) }, { merge: true });
-  return { adminStatus };
+  // Choosing Admin asks for data access, and Supervisor for the Complete tab; an earlier decision
+  // stands until a super admin changes it.
+  const status = (asked: boolean, before?: s.AdminStatus | null): s.AdminStatus | null =>
+    asked ? (before ?? 'pending') : before === 'approved' ? 'approved' : null;
+  const adminStatus = status(data.role === 'admin', prev?.adminStatus);
+  const supervisorStatus = status(data.role === 'supervisor', prev?.supervisorStatus);
+  await ref.set({ ...data, email, adminStatus, supervisorStatus, updatedAt: now(), ...created(snap) }, { merge: true });
+  return { adminStatus, supervisorStatus };
 });
 
+/** Approves or declines a request: admin (viewer role and the Complete tab) or supervisor (the Complete tab). */
 export const traceDecideAdmin = call(ADMIN, s.decideAdminInputSchema, async ({ uid, data }) => {
   const ref = db.doc(`trace_profiles/${data.uid}`);
   const profile = (await ref.get()).data() as s.ProfileDoc | undefined;
   if (!profile) fail('not-found', 'This person has not set up a profile.');
+  const decision: s.AdminStatus = data.approve ? 'approved' : 'rejected';
+  if (data.access === 'supervisor') {
+    await ref.update({ supervisorStatus: decision, supervisorDecidedBy: uid, supervisorDecidedAt: now() });
+    await syncCompleteClaim(data.uid, { ...profile, supervisorStatus: decision });
+    return { supervisorStatus: decision };
+  }
   const user = await auth.getUser(data.uid);
   const staffRef = db.doc(`trace_staff/${data.uid}`);
   const staff = (await staffRef.get()).data();
@@ -346,9 +378,37 @@ export const traceDecideAdmin = call(ADMIN, s.decideAdminInputSchema, async ({ u
       { merge: true },
     );
   }
-  await ref.update({ adminStatus: data.approve ? 'approved' : 'rejected', decidedBy: uid, decidedAt: now() });
-  return { adminStatus: data.approve ? 'approved' : 'rejected' };
+  await ref.update({ adminStatus: decision, decidedBy: uid, decidedAt: now() });
+  await syncCompleteClaim(data.uid, { ...profile, adminStatus: decision });
+  return { adminStatus: decision };
 });
+
+/**
+ * A callable for people who may complete shared survey entries: super admins, and approved
+ * supervisors and admins. Like call(), it checks the live record (staff or profile), not only the
+ * token claim, so removed access is refused at once.
+ */
+function completer<S extends z.ZodTypeAny>(schema: S, handler: (ctx: { uid: string; name: string; data: z.infer<S> }) => Promise<unknown>) {
+  return onCall({ region: 'asia-south1' }, async (req) => {
+    if (!req.auth) fail('unauthenticated', 'Please sign in.');
+    const uid = req.auth.uid;
+    const [staffSnap, profileSnap] = await Promise.all([db.doc(`trace_staff/${uid}`).get(), db.doc(`trace_profiles/${uid}`).get()]);
+    const staff = staffSnap.data();
+    const profile = profileSnap.data() as s.ProfileDoc | undefined;
+    const superAdmin = req.auth.token.traceRole === 'super_admin' && staff?.active && staff.role === 'super_admin';
+    if (!superAdmin) {
+      if (!profile) fail('failed-precondition', 'Set up your profile before updating reports.');
+      if (!s.profileCanComplete(profile)) fail('permission-denied', 'Completing survey entries needs approval from a super admin.');
+      if (req.auth.token[s.COMPLETE_CLAIM] !== true) fail('permission-denied', 'Your access has changed. Please sign out and sign in again.');
+    }
+    const parsed = schema.safeParse(req.data ?? {});
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0]!;
+      fail('invalid-argument', issue.path.length ? `${issue.path.join('.')}: ${issue.message}` : issue.message);
+    }
+    return handler({ uid, name: profile?.name ?? staff!.name, data: parsed.data });
+  });
+}
 
 /**
  * Checks the photos in cleaned answers: each must be uploaded into the caller's folder for this
@@ -430,9 +490,7 @@ export const traceSubmitReport = signedIn(s.submitReportInputSchema, async ({ ui
  * blank, since an owner may be away; they stay on the report's `missing` list. Every change is
  * kept in the report's `edits` history.
  */
-export const traceUpdateReport = signedIn(s.updateReportInputSchema, async ({ uid, data }) => {
-  const profile = (await db.doc(`trace_profiles/${uid}`).get()).data() as s.ProfileDoc | undefined;
-  if (!profile) fail('failed-precondition', 'Set up your profile before updating reports.');
+export const traceUpdateReport = completer(s.updateReportInputSchema, async ({ uid, name, data }) => {
   const ref = db.doc(`trace_reports/${data.reportId}`);
   const report = (await ref.get()).data() as s.ReportDoc | undefined;
   if (!report) fail('not-found', 'This report no longer exists.');
@@ -462,10 +520,10 @@ export const traceUpdateReport = signedIn(s.updateReportInputSchema, async ({ ui
     location: reportLocation(clean, photos) ?? report.location,
     updatedAt: now(),
     updatedBy: uid,
-    updatedByName: profile.name,
+    updatedByName: name,
     editCount: FieldValue.increment(1),
   });
-  batch.set(ref.collection('edits').doc(data.clientId), { by: uid, byName: profile.name, at: now(), changed: JSON.parse(JSON.stringify(changed)) });
+  batch.set(ref.collection('edits').doc(data.clientId), { by: uid, byName: name, at: now(), changed: JSON.parse(JSON.stringify(changed)) });
   await batch.commit();
   return { id: ref.id, missing, changed: Object.keys(changed).length };
 });

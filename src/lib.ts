@@ -8,12 +8,14 @@ import { connectStorageEmulator, getStorage, ref, uploadBytes } from 'firebase/s
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import {
+  COMPLETE_CLAIM,
   DEFAULT_GENERATOR_TYPES,
   ROLES,
   type BlackspotDoc,
   type DailyEntryDoc,
   type GeoPoint,
   type HouseholdDoc,
+  profileCanComplete,
   type ProfileDoc,
   type ReportDoc,
   type Role,
@@ -58,26 +60,29 @@ interface AuthState {
   role: Role | null;
   staff: StaffDoc | null;
   profile: ProfileDoc | null;
+  /** May use the Complete tab: super admins, and supervisors and admins a super admin approved. */
+  canComplete: boolean;
 }
-export const useAuth = create<AuthState>(() => ({ status: 'loading', user: null, role: null, staff: null, profile: null }));
+const signedOut = { user: null, role: null, staff: null, profile: null, canComplete: false };
+export const useAuth = create<AuthState>(() => ({ status: 'loading', ...signedOut }));
 
 export async function checkAccess(user = auth.currentUser) {
-  if (!user) return useAuth.setState({ status: 'signedOut', user: null, role: null, staff: null, profile: null });
+  if (!user) return useAuth.setState({ status: 'signedOut', ...signedOut });
   // Force a fresh token so a role granted moments ago is picked up without signing out.
-  let role = (await user.getIdTokenResult(true)).claims.traceRole as Role;
-  if (!ROLES.includes(role)) {
-    // The account is shared with Geodha; if its claims were replaced, the staff record restores the role.
-    const restored = await call<{ role: Role | null }>('RestoreRole', {}).catch(() => null);
-    if (restored?.role) role = (await user.getIdTokenResult(true)).claims.traceRole as Role;
+  let claims = (await user.getIdTokenResult(true)).claims;
+  const profile = await getOne<ProfileDoc>('trace_profiles', user.uid).catch(() => null);
+  if (!ROLES.includes(claims.traceRole as Role) || (profileCanComplete(profile) && claims[COMPLETE_CLAIM] !== true)) {
+    // The account is shared with Geodha; if its claims were replaced, the staff record and profile restore them.
+    const restored = await call<{ role: Role | null; canComplete: boolean }>('RestoreRole', {}).catch(() => null);
+    if (restored?.role || restored?.canComplete) claims = (await user.getIdTokenResult(true)).claims;
   }
-  const [staff, profile] = await Promise.all([
-    ROLES.includes(role) ? getOne<StaffDoc>('trace_staff', user.uid).catch(() => null) : null,
-    getOne<ProfileDoc>('trace_profiles', user.uid).catch(() => null),
-  ]);
+  const role = claims.traceRole as Role;
+  const staff = ROLES.includes(role) ? await getOne<StaffDoc>('trace_staff', user.uid).catch(() => null) : null;
   const activeRole = staff?.active ? role : null;
   // Super admins may skip the field profile; everyone else sets one up first.
   const status = profile || activeRole === 'super_admin' ? 'ready' : 'needsProfile';
-  useAuth.setState({ status, user, role: activeRole, staff: staff?.active ? staff : null, profile });
+  const canComplete = activeRole === 'super_admin' || (profileCanComplete(profile) && claims[COMPLETE_CLAIM] === true);
+  useAuth.setState({ status, user, role: activeRole, staff: staff?.active ? staff : null, profile, canComplete });
 }
 onAuthStateChanged(auth, (user) => {
   useAuth.setState({ status: 'loading' });
@@ -115,7 +120,7 @@ export const load = {
     list<BlackspotDoc>('trace_blackspots', ...mine(), ...range(from, to)).then((r) => r.sort((a, b) => b.capturedAt - a.capturedAt)),
   households: (from: string, to: string) => list<HouseholdDoc>('trace_households', ...range(from, to)),
   profiles: () => list<ProfileDoc>('trace_profiles').then(sortBy('name')),
-  /** Commercial survey entries for a ward, shared with every field user to complete. */
+  /** Commercial survey entries for a ward, shared with approved supervisors to complete (canComplete). */
   commercial: (ward: string) => list<ReportDoc>('trace_reports', where('formId', '==', 'commercial-generator'), where('ward', '==', ward)),
   report: (id: string) => getOne<ReportDoc>('trace_reports', id),
   myReports: () => list<ReportDoc>('trace_reports', where('submittedBy', '==', auth.currentUser!.uid), orderBy('submittedAt', 'desc'), limit(30)),
