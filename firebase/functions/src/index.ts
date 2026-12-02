@@ -452,7 +452,7 @@ export const traceSubmitReport = signedIn(s.submitReportInputSchema, async ({ ui
   const profile = (await db.doc(`trace_profiles/${uid}`).get()).data() as s.ProfileDoc | undefined;
   if (!profile) fail('failed-precondition', 'Set up your profile before submitting reports.');
   const form = forms.formById(data.formId) ?? fail('invalid-argument', 'This form no longer exists. Refresh the app.');
-  const { errors, clean } = forms.validateAnswers(form, data.answers);
+  const { errors, clean } = forms.validateAnswers(form, forms.upgradeAnswers(form.id, data.answers));
   const first = form.fields.find((f) => errors[f.id]);
   if (first) fail('invalid-argument', `${first.label}: ${errors[first.id]}`);
   const photos = await checkPhotos(form, clean, uid, data.clientId);
@@ -497,7 +497,7 @@ export const traceUpdateReport = completer(s.updateReportInputSchema, async ({ u
   const form = forms.formById(report.formId) ?? fail('failed-precondition', 'This form no longer exists.');
   if (!form.editable) fail('permission-denied', 'Reports from this form cannot be changed.');
 
-  const { errors, missing, clean } = forms.validateAnswers(form, data.answers);
+  const { errors, missing, clean } = forms.validateAnswers(form, forms.upgradeAnswers(form.id, data.answers));
   const invalid = form.fields.find((f) => errors[f.id] && !missing.includes(f.id));
   if (invalid) fail('invalid-argument', `${invalid.label}: ${errors[invalid.id]}`);
   const photos = await checkPhotos(form, clean, uid, data.clientId, report.answers);

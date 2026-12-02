@@ -222,7 +222,7 @@ button.link:active:not(:disabled) { transform: none; }
 button.link.error { color: var(--danger); }
 
 /* Cards built from a <button> lay out as a left-aligned grid, not a centred button row. */
-.form-card, .entry { justify-content: stretch; }
+.entry { justify-content: stretch; }
 
 /* ---------- Text helpers ---------- */
 .muted { color: var(--muted); }
@@ -317,9 +317,6 @@ details.map-toggle > summary { cursor: pointer; font-weight: 700; color: var(--p
 button.google { width: 100%; min-height: 54px; gap: 12px; font-size: 16px; background: #ffffff; color: #1f1f1f; }
 button.google:hover:not(:disabled) { background: #f6f8f6; }
 .preview-title { margin-top: var(--s-6); }
-details.preview { padding: var(--s-4) var(--s-5); box-shadow: var(--shadow-sm); }
-details.preview summary { cursor: pointer; }
-details.preview[open] summary { margin-bottom: var(--s-4); }
 
 /* ---------- Field reporting ---------- */
 fieldset.options { border: 0; padding: 0; margin: 0; }
@@ -328,7 +325,9 @@ fieldset.options legend { font-weight: 600; font-size: 14px; margin-bottom: 6px;
 .options .check { min-height: 48px; padding: 10px 14px; background: var(--surface); border: var(--border) solid var(--ink); border-radius: var(--r-sm); cursor: pointer; }
 .options .check:has(input:checked) { background: var(--primary-soft); border-color: var(--primary); box-shadow: var(--shadow-sm); font-weight: 600; }
 @media (prefers-color-scheme: dark) { .options .check:has(input:checked) { border-color: var(--ink); } }
-.fields { display: grid; gap: var(--s-5); }
+.fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); }
+/* Long option text must not push a form wider than the phone. */
+input, select, textarea { max-width: 100%; min-width: 0; }
 .field { display: grid; gap: var(--s-2); }
 .field-label { font-weight: 700; }
 .field.has-error .field-label { color: var(--danger); }
@@ -337,20 +336,7 @@ fieldset.options legend { font-weight: 600; font-size: 14px; margin-bottom: 6px;
 .field.is-missing { border-left: 4px solid var(--warn-fill); padding-left: var(--s-3); }
 .form-section h3 { margin: var(--s-3) 0 0; padding-top: var(--s-4); border-top: var(--border) solid var(--line); font-size: 18px; }
 
-.form-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s-4); margin: var(--s-4) 0 var(--s-6); }
-.form-card {
-  display: grid; gap: var(--s-2); justify-items: start; text-align: left; align-content: start;
-  padding: var(--s-5); border-radius: var(--r-lg); box-shadow: var(--shadow-md); font-weight: 400;
-}
-.form-card b { font-size: 18px; letter-spacing: -0.4px; }
-.form-card-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--r-sm); border: var(--border) solid var(--ink); background: var(--primary); color: var(--primary-fg); margin-bottom: var(--s-1); }
-.form-card:nth-child(2n) .form-card-icon { background: var(--info); color: var(--info-fg); }
-.form-card-go { display: inline-flex; align-items: center; gap: 6px; margin-top: var(--s-2); font-weight: 700; color: var(--primary-text); }
-.form-card:active:not(:disabled) { transform: translate(4px, 4px); }
 
-.sticky-actions { position: sticky; bottom: 0; z-index: 5; display: block; padding: var(--s-3) 0; background: linear-gradient(to bottom, transparent, var(--bg) 30%); }
-.sticky-actions .primary { width: 100%; }
-@media (max-width: 720px) { .sticky-actions { bottom: calc(92px + env(safe-area-inset-bottom)); } }
 
 .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: var(--s-2); }
 .thumb { position: relative; margin: 0; }
@@ -373,6 +359,69 @@ fieldset.options legend { font-weight: 600; font-size: 14px; margin-bottom: 6px;
 .shutter { width: 72px; height: 72px; border-radius: 36px; background: #fff; border: 6px solid #6cc696; padding: 0; box-shadow: 0 0 0 3px #000, 0 0 0 5px #fff; }
 .shutter:active:not(:disabled) { transform: scale(0.94); }
 .shutter:disabled { opacity: 0.35; }
+
+/* ---------- Link lists (forms on the home and Report pages) ---------- */
+.link-list { list-style: none; padding: 0; margin: var(--s-3) 0 var(--s-4); display: grid; gap: 10px; }
+.link-list a { display: flex; align-items: center; gap: var(--s-3); padding: 12px 14px; background: var(--surface); border: var(--border) solid var(--ink); border-radius: var(--r-md); box-shadow: var(--shadow-sm); text-decoration: none; color: var(--ink) !important; font-weight: 400; transition: transform var(--press), box-shadow var(--press); }
+.link-list a > span:not(.link-list-icon) { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.link-list a b { color: var(--ink) !important; }
+.link-list a .muted { color: var(--muted) !important; }
+.link-list a > .icon { color: var(--primary-text) !important; }
+.link-list a:active { transform: translate(3px, 3px); box-shadow: none; }
+.link-list-icon { display: grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px; border-radius: var(--r-sm); border: var(--border) solid var(--ink); background: var(--primary); }
+.link-list-icon, .link-list-icon * { color: var(--primary-fg) !important; }
+.link-list li:nth-child(2n) .link-list-icon { background: var(--info); }
+.link-list li:nth-child(2n) .link-list-icon * { color: var(--info-fg) !important; }
+
+/* ---------- Focused form (Google Forms style): src/gform.tsx ---------- */
+.gmenu { position: relative; }
+.gmenu > summary { list-style: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-sm); border: var(--border) solid var(--line); background: var(--surface); cursor: pointer; }
+.gmenu > summary::-webkit-details-marker { display: none; }
+.gmenu > summary:hover, .gmenu[open] > summary { background: var(--surface-alt); border-color: var(--ink); }
+.gmenu-list { position: absolute; right: 0; top: 48px; z-index: 1000; min-width: 220px; display: grid; padding: 6px; background: var(--surface); border: var(--border) solid var(--ink); border-radius: var(--r-md); box-shadow: var(--shadow-md); }
+.gmenu-list button { justify-content: flex-start; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 10px; background: none; box-shadow: none; font-weight: 600; text-align: left; }
+.gmenu-list button:active:not(:disabled) { transform: none; background: var(--surface-alt); }
+.gmenu-list button.danger { color: var(--danger); }
+
+.page > main.gform { max-width: 680px; margin: 0 auto; padding: var(--s-4) var(--s-3) var(--s-6); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
+.gform label.field-label { display: block; }
+.gform > p { margin: 0; }
+.gform section, .gform form.card, .gcard { margin: 0; padding: var(--s-5); border-radius: var(--r-md); box-shadow: var(--shadow-sm); }
+.ghead { border-top: 10px solid var(--primary); }
+.ghead-top { display: flex; align-items: flex-start; gap: var(--s-3); }
+.ghead-title { flex: 1; min-width: 0; }
+.ghead-top .gmenu { flex-shrink: 0; margin: -4px -6px 0 0; }
+.ghead h1 { font-size: 28px; line-height: 1.15; margin: 0 0 6px; }
+.ghead p { margin: 0; }
+.ghead hr { border: 0; border-top: var(--border) solid var(--line); margin: var(--s-4) calc(-1 * var(--s-5)) var(--s-3); }
+.ghead .req { margin-top: var(--s-2); }
+.gaccount { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px var(--s-3); font-size: 14px; }
+.gaccount b { word-break: break-all; }
+.gform .fields { gap: var(--s-3); }
+.gform .field { padding: var(--s-5); background: var(--surface); border: var(--border) solid var(--ink); border-radius: var(--r-md); }
+.gform .field-label { font-size: 16px; font-weight: 600; }
+.gform .field.has-error { border-color: var(--danger); box-shadow: inset 4px 0 0 var(--danger); }
+.gform .field.is-missing { border-left: var(--border) solid var(--ink); box-shadow: inset 4px 0 0 var(--warn-fill); padding-left: var(--s-5); }
+.gform .form-section { padding: var(--s-4) var(--s-5); background: var(--primary); border: var(--border) solid var(--ink); border-radius: var(--r-md); }
+.gform .form-section h3 { margin: 0; padding: 0; border: 0; color: var(--primary-fg); }
+.gform .form-section p { margin: 4px 0 0; color: var(--primary-fg); opacity: 0.85; }
+.gform .options { gap: 0; }
+.gform .options .check, .gform .options .check:has(input:checked) { min-height: 44px; padding: 6px 2px; border: 0; background: none; box-shadow: none; }
+.gform .options .check:has(input:checked) { font-weight: 600; }
+.gform .nearby { margin: 0; }
+.gpreview { opacity: 0.7; pointer-events: none; }
+.gactions { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin-top: var(--s-1); }
+.gactions .primary { min-width: 128px; }
+.gactions-inline { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-5); margin-top: var(--s-3) !important; }
+.gfoot { text-align: center; }
+@media (max-width: 720px) {
+  .page > main.gform { padding: var(--s-3) var(--s-2) var(--s-5); gap: 10px; }
+  .gform section, .gform form.card, .gcard, .gform .field { padding: var(--s-4); }
+  .gform .field.is-missing { padding-left: var(--s-4); }
+  .ghead h1 { font-size: 22px; }
+  .ghead-top .gmenu { margin-top: -8px; }
+  .ghead hr { margin-left: calc(-1 * var(--s-4)); margin-right: calc(-1 * var(--s-4)); }
+}
 
 /* ---------- Complete data ---------- */
 .filters { display: grid; gap: 10px; margin: var(--s-3) 0 var(--s-4); }
@@ -407,9 +456,6 @@ a.banner-link:active { transform: translate(3px, 3px); box-shadow: none; }
   section, form.card, .card { padding: 14px; margin: var(--s-3) 0; box-shadow: var(--shadow-sm); }
   .row { gap: var(--s-2); }
   .row > label { flex-basis: 140px; }
-  .form-cards { gap: var(--s-3); margin: var(--s-3) 0 var(--s-4); }
-  .form-card { padding: var(--s-4); gap: 6px; border-radius: var(--r-md); box-shadow: var(--shadow-sm); }
-  .form-card-icon { width: 44px; height: 44px; }
   .stats { gap: var(--s-2); }
   .stat { padding: var(--s-3); }
   .stat strong { font-size: 22px; }
@@ -422,5 +468,5 @@ a.banner-link:active { transform: translate(3px, 3px); box-shadow: none; }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
-  button:active, .button-link:active, a.banner-link:active, .form-card:active { transform: none !important; }
+  button:active, .button-link:active, a.banner-link:active { transform: none !important; }
 }

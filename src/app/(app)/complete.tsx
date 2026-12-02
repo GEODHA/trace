@@ -20,8 +20,11 @@ const SHORT: Record<string, string> = {
   composting: 'Composting',
   wasteTypes: 'Waste types',
   quantityPerDay: 'Quantity',
-  disposalMethod: 'Disposal',
+  collectorType: 'Collector',
   vendorName: 'Vendor',
+  vendorPhone: 'Vendor phone',
+  ownerName: 'Owner',
+  ownerPhone: 'Owner phone',
   collectionFrequency: 'Frequency',
   segregation: 'Segregation',
 };

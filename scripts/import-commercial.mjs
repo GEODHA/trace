@@ -99,10 +99,14 @@ export function toReport(row) {
 
   const disposal = text(row['Disposal method']);
   const vendor = text(row['Vendor name']);
-  if (field('disposalMethod').options.includes(disposal)) answers.disposalMethod = disposal;
-  else if (disposal) notes.push(`Old disposal answer: ${disposal} (no detail)`);
-  if (disposal === 'Private vendor') {
+  // The workbook holds the old single "who takes the waste" answer; upgradeAnswers maps it onto
+  // the collector (GBA or private) and the optional other ways the waste is handled.
+  const mapped = disposal && disposal !== forms.OTHER ? forms.upgradeAnswers(form.id, { disposalMethod: disposal }) : {};
+  Object.assign(answers, mapped);
+  if (disposal && !Object.keys(mapped).length) notes.push(`Old disposal answer: ${disposal} (no detail)`);
+  if (answers.collectorType === 'Private vendor') {
     if (forms.KNOWN_VENDORS.includes(vendor)) answers.vendorName = vendor;
+    else if (/^don.?t know$/i.test(vendor)) answers.vendorName = forms.NA;
     else if (vendor) (answers.vendorName = forms.OTHER), (answers.vendorName__other = vendor);
     const phone = text(row['Vendor phone']).replace(/\D/g, '').slice(-10);
     if (/^[6-9]\d{9}$/.test(phone)) answers.vendorPhone = phone;

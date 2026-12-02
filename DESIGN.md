@@ -69,7 +69,7 @@ Text on `--primary` uses `--primary-fg`. Keep body text at 4.5:1 contrast or bet
 All are plain elements with classes; there is no component library.
 
 - **Page.** `.page` scrolls (Expo's reset blocks body scrolling) and holds a `<main>` up to 1160px wide. Use `.narrow` (600px) for single-column forms.
-- **Top bar and tabs.** On screens wider than 720px the wordmark and section tabs sit in a sticky top bar; the active tab is a green pill. On phones the tabs move to a floating, outlined bar at the bottom with an icon over each label. Labels always stay visible. Reserve space for it: `main` already has bottom padding, and `.sticky-actions` sits above it.
+- **Top bar and tabs.** On screens wider than 720px the wordmark and section tabs sit in a sticky top bar; the active tab is a green pill. On phones the tabs move to a floating, outlined bar at the bottom with an icon over each label. Labels always stay visible. `main` already has bottom padding to clear it.
 - **Icons.** `<Icon name="…" />` from `src/ui.tsx`: 24px grid, 2px round stroke, `currentColor`. Add new icons to `ICONS` in the same style. Don't use emoji as icons.
 - **Card.** `<section>`, `form.card` or `.card`: surface, 2px ink border, `--r-lg`, `--shadow-md`. A row of filters uses `section.filters-bar` (no shadow), so it reads as a toolbar.
 - **Buttons.** Default `<button>` is the paper outline button with a small shadow. `button.primary` is green, `button.big` is 54px tall for the main action, `button.link` looks like a link. A link that acts as a button uses `.button-link`. Pressing a button slides it onto its shadow.
@@ -80,6 +80,8 @@ All are plain elements with classes; there is no component library.
 - **Tables.** Uppercase muted headers over an ink rule, light row dividers, a bold footer for totals. Wrap wide tables in `.scroll`.
 - **Toast.** `toast()` in `src/lib.ts` shows an ink pill above the tab bar.
 - **Maps.** `<MapView points wards focus />`. Outlined with a 2px border and `--r-md`. Pilot-ward outlines come from `src/data/ward-boundaries.json`; the `focus` ward is solid green with a light fill, the others are dashed. In dark mode the tiles are darkened with a CSS filter. Mount a map only when its container is visible (see the Complete tab).
+- **Focused form** (`src/gform.tsx`). Shared links and open drafts show only the form, like Google Forms, with no branding: a header card with a green top edge (title, description, account, "Draft saved", and the menu button in its corner, which scrolls away with the page), one card per question, section headers as green cards, compact radio rows, and Submit with "Clear form" at the bottom. Everything else goes in the menu. No tab bar.
+- **Link lists.** `.link-list` rows (icon tile, title, one-line description, arrow) for lists of forms.
 - **Camera.** Always black, in both themes, so the viewfinder reads clearly.
 
 ## Ward maps
@@ -104,7 +106,7 @@ BBMP 198 wards come from Geodha's 2015 map (`bbmpLegacyWardBoundaries.json`), ma
 
 - [ ] Uses existing classes and tokens; no raw colours, sizes or shadows.
 - [ ] One `button.primary` at most.
-- [ ] Works at 360px wide, with the bottom tab bar, and on desktop.
+- [ ] Works at 360px wide with no sideways scrolling, with the bottom tab bar, and on desktop. Keep gaps tight on phones.
 - [ ] Looks right in light and dark mode.
 - [ ] Every control is at least 44px tall and reachable by keyboard with a visible focus ring.
 - [ ] Loading, empty and error states are written.

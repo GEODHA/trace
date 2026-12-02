@@ -1,4 +1,4 @@
-import { Link, router } from 'expo-router';
+import { Link } from 'expo-router';
 import { FORMS, formById, validateAnswers } from '@shared/forms';
 import { wardName } from '@shared/schemas';
 import { drafts } from '@/drafts';
@@ -21,15 +21,6 @@ export default function ReportHome() {
     [profile?.ward, canComplete],
   );
 
-  const start = async (formId: string) => {
-    if (!profile) return router.push('/profile');
-    const draft = drafts.create(user!.uid, formId, profile.ward);
-    // A link worker filling the building survey is the link worker on it.
-    if (formId === 'building-owner' && profile.role === 'link_worker') draft.answers.linkWorker = profile.name;
-    await drafts.put(draft);
-    router.push({ pathname: '/report/[id]', params: { id: draft.id } });
-  };
-
   return (
     <>
       <h1>Report</h1>
@@ -48,20 +39,23 @@ export default function ReportHome() {
         </Link>
       ) : null}
 
-      <div className="form-cards">
+      <ul className="link-list">
         {FORMS.map((f) => (
-          <button key={f.id} className="form-card" onClick={() => void start(f.id)}>
-            <span className="form-card-icon">
-              <Icon name={f.id === 'building-owner' ? 'home' : 'report'} size={26} />
-            </span>
-            <b>{f.title}</b>
-            <span className="muted">{f.description}</span>
-            <span className="form-card-go">
-              Start new <Icon name="arrow" size={18} />
-            </span>
-          </button>
+          <li key={f.id}>
+            {/* The same focused page as the shared link; it reopens an unfinished draft. */}
+            <Link href={`/f/${f.slug}`}>
+              <span className="link-list-icon">
+                <Icon name={f.id === 'building-owner' ? 'home' : 'report'} />
+              </span>
+              <span>
+                <b>{f.title}</b>
+                <span className="muted small">{f.description}</span>
+              </span>
+              <Icon name="arrow" size={18} />
+            </Link>
+          </li>
         ))}
-      </div>
+      </ul>
 
       <section>
         <h2>Drafts on this phone</h2>

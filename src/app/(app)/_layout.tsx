@@ -29,6 +29,8 @@ export default function AppLayout() {
   const items = NAV.filter(([, , , allowed]) => allowed({ role, canComplete }));
   if (status === 'loading') return null;
   if (status !== 'ready' || !items.some(([href]) => path.startsWith(href))) return <Redirect href="/" />;
+  // An open draft is a focused form page with its own bar (src/gform.tsx), like a shared form link.
+  if (/^\/report\/[^/]+/.test(path)) return <Slot />;
 
   return (
     <div className="page has-tabs">

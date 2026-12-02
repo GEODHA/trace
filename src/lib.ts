@@ -7,6 +7,7 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/
 import { connectStorageEmulator, getStorage, ref, uploadBytes } from 'firebase/storage';
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
+import { formById, upgradeAnswers, validateAnswers } from '@shared/forms';
 import {
   COMPLETE_CLAIM,
   DEFAULT_GENERATOR_TYPES,
@@ -108,6 +109,17 @@ const mine = (field = 'supervisorUid', op: '==' | 'array-contains' = '==') => {
 };
 const sortBy = <T>(key: keyof T) => (rows: T[]) => rows.sort((a, b) => String(a[key]).localeCompare(String(b[key])));
 const range = (from: string, to: string) => [where('date', '>=', from), where('date', '<=', to)];
+/**
+ * Reports saved under an older version of their form (such as the imported Google Form entries) are
+ * read in the current shape (see upgradeAnswers), and what they still lack is worked out against the
+ * current questions rather than the list stored when they were saved.
+ */
+function current(r: ReportDoc): ReportDoc {
+  const answers = upgradeAnswers(r.formId, r.answers);
+  const form = formById(r.formId);
+  return { ...r, answers, missing: form?.editable ? validateAnswers(form, answers).missing : r.missing };
+}
+
 
 export const load = {
   routes: () => list<RouteDoc>('trace_routes', ...mine()).then(sortBy('name')),
@@ -121,11 +133,11 @@ export const load = {
   households: (from: string, to: string) => list<HouseholdDoc>('trace_households', ...range(from, to)),
   profiles: () => list<ProfileDoc>('trace_profiles').then(sortBy('name')),
   /** Commercial survey entries for a ward, shared with approved supervisors to complete (canComplete). */
-  commercial: (ward: string) => list<ReportDoc>('trace_reports', where('formId', '==', 'commercial-generator'), where('ward', '==', ward)),
-  report: (id: string) => getOne<ReportDoc>('trace_reports', id),
-  myReports: () => list<ReportDoc>('trace_reports', where('submittedBy', '==', auth.currentUser!.uid), orderBy('submittedAt', 'desc'), limit(30)),
+  commercial: (ward: string) => list<ReportDoc>('trace_reports', where('formId', '==', 'commercial-generator'), where('ward', '==', ward)).then((r) => r.map(current)),
+  report: (id: string) => getOne<ReportDoc>('trace_reports', id).then((r) => r && current(r)),
+  myReports: () => list<ReportDoc>('trace_reports', where('submittedBy', '==', auth.currentUser!.uid), orderBy('submittedAt', 'desc'), limit(30)).then((r) => r.map(current)),
   reports: (from: string, to: string) =>
-    list<ReportDoc>('trace_reports', ...range(from, to)).then((r) => r.sort((a, b) => (b.submittedAt?.seconds ?? 0) - (a.submittedAt?.seconds ?? 0))),
+    list<ReportDoc>('trace_reports', ...range(from, to)).then((r) => r.map(current).sort((a, b) => (b.submittedAt?.seconds ?? 0) - (a.submittedAt?.seconds ?? 0))),
   recentHouseholds: () => list<HouseholdDoc>('trace_households', ...mine('visitorUids', 'array-contains'), orderBy('updatedAt', 'desc'), limit(50)),
 };
 
