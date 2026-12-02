@@ -87,6 +87,9 @@ export const RESIDENTIAL = 'Apartment / PG / residential';
 export const NA = 'N.A.';
 export const GBA = 'GBA';
 export const PRIVATE = 'Private vendor';
+/** One dry waste option since version 4, which merged "Dry" and "Recyclable (...)". */
+export const DRY_WASTE = 'Dry waste (paper, plastic, cardboard, metal, glass, etc)';
+const OLD_DRY = ['Dry', 'Recyclable (paper, plastic, cardboard, metal, glass)'];
 const COLLECTED = [GBA, PRIVATE];
 /** Other ways waste is handled, asked as an optional extra since version 3. */
 const OTHER_DISPOSAL = ['Kabadiwala / waste picker', 'Composting on site', 'Mixed with residential bins', 'Burning', 'Dumping on road / vacant plot'];
@@ -95,7 +98,7 @@ export const FORMS: FormDef[] = [
   {
     id: 'commercial-generator',
     slug: 'commercial',
-    version: 3,
+    version: 4,
     title: 'Commercial Waste Generator Survey',
     description: 'One response per shop, establishment or apartment.',
     editable: true,
@@ -151,7 +154,7 @@ export const FORMS: FormDef[] = [
         type: 'multi',
         label: 'Types of waste generated',
         required: true,
-        options: ['Wet / organic', 'Dry', 'Recyclable (paper, plastic, cardboard, metal, glass)', 'Sanitary', 'Hazardous / biomedical', 'E-waste'],
+        options: ['Wet / organic', DRY_WASTE, 'Sanitary', 'Hazardous / biomedical', 'E-waste'],
         other: true,
       },
       {
@@ -175,7 +178,6 @@ export const FORMS: FormDef[] = [
       },
       { id: 'vendorPhone', type: 'phone', label: 'Collector / vendor phone', requiredUnless: { field: 'vendorPhoneNA', is: NA }, showIf: { field: 'collectorType', is: COLLECTED } },
       { id: 'vendorPhoneNA', type: 'multi', label: 'No phone number?', options: [NA], showIf: { field: 'collectorType', is: COLLECTED } },
-      { id: 'vendorFee', type: 'number', label: 'Monthly fee paid to the vendor', unit: '₹ / month', min: 0, max: 1_000_000, showIf: { field: 'collectorType', is: PRIVATE } },
       { id: 'otherDisposal', type: 'multi', label: 'Is any waste also handled another way?', help: 'Optional. Tick all that apply.', options: OTHER_DISPOSAL, other: true },
       {
         id: 'collectionFrequency',
@@ -205,6 +207,7 @@ export const FORMS: FormDef[] = [
     title: 'Survey of Building Owners',
     description: 'Door-to-door survey of buildings, their owners and residents.',
     fields: [
+      { id: 'photo', type: 'photo', label: 'Photo of the building (optional)', max: 1 },
       { id: 'location', type: 'location', label: 'Location of the building', help: 'Captured from your phone when the form opens. Stand at the building.', required: true },
       { id: 'bbmpCode', type: 'text', label: 'BBMP code with marking number' },
       { id: 'status', type: 'choice', label: 'Household status', required: true, options: ['Available', 'Locked', 'Vacant'] },
@@ -215,7 +218,6 @@ export const FORMS: FormDef[] = [
       { id: 'citizenName', type: 'text', label: 'Citizen name', requiredIf: { field: 'status', is: 'Available' } },
       { id: 'citizenMobile', type: 'phone', label: 'Citizen mobile number', requiredIf: { field: 'status', is: 'Available' } },
       { id: 'address', type: 'textarea', label: 'Site number with address', placeholder: '#1234/4th Main, 1st Cross, Balaji Layout, Hongasandra' },
-      { id: 'photo', type: 'photo', label: 'Photo of the building (optional)', max: 1 },
     ],
   },
 ];
@@ -229,13 +231,16 @@ export const OTHER = 'Other';
  * complete correctly. Commercial survey version 2 asked one "Who takes the waste?" question
  * (disposalMethod); version 3 splits it into GBA or private collector (collectorType) and an
  * optional list of other ways the waste is handled (otherDisposal), and "Don't know" as a vendor
- * name became N.A.
+ * name became N.A. Version 4 merged "Dry" and "Recyclable" into one dry waste option and dropped
+ * the vendor's monthly fee.
  */
 export function upgradeAnswers(formId: string, answers: Answers): Answers {
   if (formId !== 'commercial-generator') return answers;
-  const { disposalMethod, disposalMethod__other, ...rest } = answers;
+  const { disposalMethod, disposalMethod__other, vendorFee: _fee, ...rest } = answers;
   const next: Answers = { ...rest };
   if (next.vendorName === DONT_KNOW) next.vendorName = NA;
+  if (Array.isArray(next.wasteTypes) && next.wasteTypes.some((t) => OLD_DRY.includes(String(t))))
+    next.wasteTypes = [...new Set((next.wasteTypes as string[]).map((t) => (OLD_DRY.includes(t) ? DRY_WASTE : t)))];
   if (!('disposalMethod' in answers)) return next;
   const old = String(disposalMethod ?? '');
   if (old === 'GBA collection') next.collectorType ??= GBA;

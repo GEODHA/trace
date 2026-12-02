@@ -387,12 +387,12 @@ const good = {
   kind: 'Shop / commercial',
   shopName: 'Sri Ganesha Stores',
   businessType: 'Grocery / Kirana',
-  wasteTypes: ['Wet / organic', 'Dry'],
+  wasteTypes: ['Wet / organic', 'Dry waste (paper, plastic, cardboard, metal, glass, etc)'],
   quantityPerDay: '2 to 5 kg',
   collectorType: 'GBA',
   vendorName: 'N.A.',
   vendorPhoneNA: ['N.A.'],
-  vendorFee: 500,
+  units: 12,
   ownerName: 'Ramesh',
   ownerPhone: '9876543210',
   collectionFrequency: 'Daily',
@@ -420,7 +420,7 @@ const resent = await commercial(good);
 const report = (await getDoc(doc(field.db, 'trace_reports', sent.id))).data();
 check('a commercial survey is saved', report?.formId === 'commercial-generator' && report?.title === 'Sri Ganesha Stores' && report?.location?.lat === at.lat && report?.missing?.length === 0);
 check('profile details are recorded on the report', report?.submittedByName === 'Field One' && report?.organization === 'SRI ANNAPOORNESWARI ASSOCIATES');
-check('a hidden question is not saved', report?.answers.vendorFee === undefined);
+check('a hidden question is not saved', report?.answers.units === undefined);
 check('resubmitting the same draft does not duplicate it', resent.id === sent.id);
 
 const building = (answers) => field2.call('traceSubmitReport', { formId: 'building-owner', clientId: clientId(), ward: 'gba-131', startedAt: Date.now(), answers });

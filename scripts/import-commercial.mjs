@@ -40,8 +40,8 @@ const STREET_ALIASES = {
 const RESIDENTIAL_CATEGORIES = ['Apartment', 'PG / mixed use', 'Residential'];
 const WASTE_COLUMNS = {
   Wet: 'Wet / organic',
-  Dry: 'Dry',
-  Recyclable: 'Recyclable (paper, plastic, cardboard, metal, glass)',
+  Dry: forms.DRY_WASTE,
+  Recyclable: forms.DRY_WASTE,
   Sanitary: 'Sanitary',
   'Hazardous / biomedical': 'Hazardous / biomedical',
 };
@@ -89,7 +89,7 @@ export function toReport(row) {
   if (name) answers.shopName = name;
   if (text(row['Name on signboard (if different)'])) notes.push(`Signboard reads "${text(row['Name on signboard (if different)'])}"`);
 
-  const waste = Object.entries(WASTE_COLUMNS).filter(([col]) => text(row[col]) === 'Yes').map(([, v]) => v);
+  const waste = [...new Set(Object.entries(WASTE_COLUMNS).filter(([col]) => text(row[col]) === 'Yes').map(([, v]) => v))];
   if (text(row['Other waste']) === 'Yes') notes.push('Old answer: other waste type (no detail)');
   if (waste.length) answers.wasteTypes = waste;
 
