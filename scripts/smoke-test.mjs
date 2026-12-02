@@ -6,7 +6,7 @@ import { deleteApp, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, collection, query, where, setDoc } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
-import { connectStorageEmulator, getStorage, ref, uploadBytes } from 'firebase/storage';
+import { connectStorageEmulator, getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage';
 import { projectId as PROJECT, traceBucket } from './project.mjs';
 
 // Admin access to the emulators, to stand in for the Geodha app and to look behind the rules.
@@ -351,6 +351,86 @@ check(
 await sup.call('traceDeleteBlackspot', { id: spotId });
 check('supervisor deleted their own blackspot', !(await getDoc(doc(admin.db, 'trace_blackspots', spotId))).exists());
 
+// ---- Field reporting: profiles, reports and admin approval ----
+const field = await client('field');
+const field2 = await client('field2');
+const boss = await client('boss');
+const clientId = () => crypto.randomUUID();
+const upload = (c, path) => uploadBytes(ref(c.storage, path), jpeg, { contentType: 'image/jpeg' });
+const at = { lat: 12.9121, lng: 77.6446, accuracyM: 8 };
+
+await expectError(
+  'a report needs a profile first',
+  field.call('traceSubmitReport', { formId: 'commercial-generator', clientId: clientId(), ward: '174', startedAt: Date.now(), answers: {} }),
+  /profile/,
+);
+await expectError('a profile needs a pilot ward', field.call('traceSaveProfile', { name: 'Field One', ward: '999', organization: 'Saahas', role: 'supervisor' }), /ward/i);
+await field.call('traceSaveProfile', { name: 'Field One', ward: '174', organization: 'SRI ANNAPOORNESWARI ASSOCIATES', role: 'supervisor' });
+await field2.call('traceSaveProfile', { name: 'Link Worker', ward: 'gba-131', organization: 'Saahas', role: 'link_worker' });
+check('a field user reads their own profile', (await getDoc(doc(field.db, 'trace_profiles', field.uid))).data()?.ward === '174');
+check('a field user cannot read another profile', !(await canRead(getDoc(doc(field.db, 'trace_profiles', field2.uid)))));
+
+const draft = clientId();
+const reportPhoto = `reports/${field.uid}/${draft}/p1.jpg`;
+check('a field user uploads a report photo to their own folder', await canRead(upload(field, reportPhoto)));
+check('a field user cannot upload into another folder', !(await canRead(upload(field, `reports/${field2.uid}/${draft}/p1.jpg`))));
+
+const commercial = (answers, id = draft) => field.call('traceSubmitReport', { formId: 'commercial-generator', clientId: id, ward: '174', startedAt: Date.now() - 60000, answers });
+await expectError('the shop photo is required', commercial({ landmark: '27th Main', disposalMethod: 'GBA collection' }), /photo/i);
+await expectError(
+  'a photo from another draft is refused',
+  commercial({ shopPhoto: [{ path: `reports/${field.uid}/other-draft-0000/p1.jpg`, ...at, capturedAt: Date.now() }], landmark: 'x', disposalMethod: 'GBA collection' }),
+  /uploaded/,
+);
+await expectError(
+  '"Other" needs a description',
+  commercial({ shopPhoto: [{ path: reportPhoto, ...at, capturedAt: Date.now() }], landmark: 'x', disposalMethod: 'GBA collection', businessType: 'Other' }),
+  /Other/,
+);
+const good = {
+  shopPhoto: [{ path: reportPhoto, ...at, capturedAt: Date.now() }],
+  landmark: 'Near BDA Complex, 27th Main',
+  shopName: 'Sri Ganesha Stores',
+  businessType: 'Grocery / Kirana',
+  wasteTypes: ['Wet / organic', 'Dry'],
+  quantityPerDay: '2 to 5 kg',
+  disposalMethod: 'GBA collection',
+  vendorName: 'should be dropped',
+  segregation: 'Partially segregated',
+};
+const sent = await commercial(good);
+const resent = await commercial(good);
+const report = (await getDoc(doc(field.db, 'trace_reports', sent.id))).data();
+check('a commercial survey is saved', report?.formId === 'commercial-generator' && report?.answers.shopName === 'Sri Ganesha Stores' && report?.location?.lat === at.lat);
+check('profile details are recorded on the report', report?.submittedByName === 'Field One' && report?.organization === 'SRI ANNAPOORNESWARI ASSOCIATES');
+check('a hidden question is not saved', report?.answers.vendorName === undefined);
+check('resubmitting the same draft does not duplicate it', resent.id === sent.id);
+
+const building = (answers) => field2.call('traceSubmitReport', { formId: 'building-owner', clientId: clientId(), ward: 'gba-131', startedAt: Date.now(), answers });
+const house = { location: at, status: 'Available', linkWorker: 'Link Worker', autoNumber: 'KA 03 AG 3182' };
+await expectError('an available building needs owner and citizen details', building(house), /required/);
+await expectError('the auto must be from the list', building({ ...house, status: 'Locked', autoNumber: 'KA 00 XX 0000' }), /Choose/);
+const locked = await building({ ...house, status: 'Locked' });
+check('a locked building is saved without owner details', !!locked.id);
+await expectError('mobile numbers are checked', building({ ...house, ownerName: 'A', ownerMobile: '12345', citizenName: 'B', citizenMobile: '9876543210' }), /mobile/);
+
+check('a field user cannot read another person\'s report', !(await canRead(getDoc(doc(field2.db, 'trace_reports', sent.id)))));
+check('a field user cannot list all reports', !(await canRead(getDocs(collection(field.db, 'trace_reports')))));
+check('a viewer reads all reports', (await getDocs(query(collection(viewer.db, 'trace_reports'), where('date', '==', istToday())))).size >= 2);
+
+const { adminStatus } = await boss.call('traceSaveProfile', { name: 'Contractor Admin', ward: '189', organization: 'SRI ANNAPOORNESWARI ASSOCIATES', role: 'admin' });
+check('choosing Admin asks for approval', adminStatus === 'pending');
+check('a pending admin cannot read reports', !(await canRead(getDocs(collection(boss.db, 'trace_reports')))));
+await expectError('only a super admin approves', field.call('traceDecideAdmin', { uid: boss.uid, approve: true }), /permission/);
+await admin.call('traceDecideAdmin', { uid: boss.uid, approve: true });
+await boss.auth.currentUser.getIdToken(true);
+check('an approved admin reads all reports', (await getDocs(query(collection(boss.db, 'trace_reports'), where('date', '==', istToday())))).size >= 2);
+check('an approved admin sees report photos', await canRead(getDownloadURL(ref(boss.storage, reportPhoto))));
+await admin.call('traceDecideAdmin', { uid: boss.uid, approve: false });
+await boss.auth.currentUser.getIdToken(true);
+check('removing admin access stops reads', !(await canRead(getDocs(collection(boss.db, 'trace_reports')))));
+
+for (const c of [field, field2, boss]) await deleteApp(c.app);
 for (const c of [admin, sup, sup2, viewer, nobody]) await deleteApp(c.app);
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

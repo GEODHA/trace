@@ -1,0 +1,85 @@
+import { Link, router } from 'expo-router';
+import { FORMS, formById } from '@shared/forms';
+import { wardName } from '@shared/schemas';
+import { drafts } from '@/drafts';
+import { fmtDate, load, useAuth, useLoad } from '@/lib';
+import { Wait } from '@/ui';
+
+export default function ReportHome() {
+  const { user, profile } = useAuth();
+  const mine = useLoad(() => drafts.mine(user!.uid), [user?.uid]);
+  const sent = useLoad(load.myReports, []);
+
+  const start = async (formId: string) => {
+    if (!profile) return router.push('/profile');
+    const draft = drafts.create(user!.uid, formId, profile.ward);
+    // A link worker filling the building survey is the link worker on it.
+    if (formId === 'building-owner' && profile.role === 'link_worker') draft.answers.linkWorker = profile.name;
+    await drafts.put(draft);
+    router.push({ pathname: '/report/[id]', params: { id: draft.id } });
+  };
+
+  return (
+    <>
+      <h1>Report</h1>
+      {profile?.adminStatus === 'pending' ? (
+        <p className="warn">Your admin access is waiting for approval. You can submit reports meanwhile.</p>
+      ) : null}
+      {!profile ? (
+        <p className="warn">
+          <Link href="/profile">Set up your profile</Link> to submit reports.
+        </p>
+      ) : null}
+
+      <div className="form-cards">
+        {FORMS.map((f) => (
+          <button key={f.id} className="form-card" onClick={() => void start(f.id)}>
+            <b>{f.title}</b>
+            <span className="muted">{f.description}</span>
+            <span className="ok">Start new →</span>
+          </button>
+        ))}
+      </div>
+
+      <section>
+        <h2>Drafts on this phone</h2>
+        {!mine.data ? (
+          <Wait error={mine.error} />
+        ) : !mine.data.length ? (
+          <p className="muted">None. Reports you start are saved here automatically until you submit them.</p>
+        ) : (
+          <ul className="list">
+            {mine.data.map((d) => (
+              <li key={d.id}>
+                <Link href={{ pathname: '/report/[id]', params: { id: d.id } }}>
+                  <b>{formById(d.formId)?.title ?? d.formId}</b>
+                </Link>{' '}
+                <span className="muted">
+                  {wardName(d.ward)}, last edited {new Date(d.updatedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                </span>
+                {d.lastError ? <div className="warn">Not submitted yet: {d.lastError}</div> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section>
+        <h2>Submitted by you</h2>
+        {!sent.data ? (
+          <Wait error={sent.error} />
+        ) : !sent.data.length ? (
+          <p className="muted">Nothing submitted yet.</p>
+        ) : (
+          <ul className="list">
+            {sent.data.map((r) => (
+              <li key={r.id}>
+                <b>{r.formTitle}</b> <span className="muted">{[wardName(r.ward), fmtDate(r.date), r.photoPaths.length && `${r.photoPaths.length} photo(s)`].filter(Boolean).join(', ')}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}

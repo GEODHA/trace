@@ -69,6 +69,17 @@ service cloud.firestore {
       }
     }
 
+    // Field reporting: anyone signed in has a profile and submits reports through the functions.
+    match /trace_profiles/{uid} {
+      allow read: if traceCanViewAll() || (request.auth != null && request.auth.uid == uid);
+      allow write: if false;
+    }
+
+    match /trace_reports/{reportId} {
+      allow read: if traceCanViewAll() || (request.auth != null && resource.data.submittedBy == request.auth.uid);
+      allow write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

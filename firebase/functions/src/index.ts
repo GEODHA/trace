@@ -6,6 +6,7 @@ import { getStorage } from 'firebase-admin/storage';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall, type FunctionsErrorCode } from 'firebase-functions/v2/https';
 import type { z } from 'zod';
+import * as forms from './shared/forms';
 import * as s from './shared/schemas';
 
 initializeApp();
@@ -286,4 +287,120 @@ export const traceSaveHousehold = call(ENTRY, s.saveHouseholdInputSchema, async 
     tx.set(ref.collection('visits').doc(), { ...team, date: today, by: uid, byName: name, location, at: now() });
     return { id: ref.id, isRevisit: !!prev, visitCount };
   });
+});
+
+// ---------- Field reporting (pilot) ----------
+// Anyone signed in may set up a profile and submit reports. Seeing the data needs a Trace role:
+// people who choose "Admin" in their profile ask for it, and a super admin approves them.
+
+/** A callable for any signed-in account, with or without a Trace role. */
+function signedIn<S extends z.ZodTypeAny>(schema: S, handler: (ctx: { uid: string; email: string | null; data: z.infer<S> }) => Promise<unknown>) {
+  return onCall({ region: 'asia-south1' }, async (req) => {
+    if (!req.auth) fail('unauthenticated', 'Please sign in.');
+    const parsed = schema.safeParse(req.data ?? {});
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0]!;
+      fail('invalid-argument', issue.path.length ? `${issue.path.join('.')}: ${issue.message}` : issue.message);
+    }
+    return handler({ uid: req.auth.uid, email: (req.auth.token.email as string | undefined) ?? null, data: parsed.data });
+  });
+}
+
+export const traceSaveProfile = signedIn(s.saveProfileInputSchema, async ({ uid, email, data }) => {
+  const ref = db.doc(`trace_profiles/${uid}`);
+  const snap = await ref.get();
+  const prev = snap.data() as s.ProfileDoc | undefined;
+  // Choosing Admin asks for data access; an earlier decision stands until a super admin changes it.
+  const adminStatus: s.AdminStatus | null = data.role === 'admin' ? (prev?.adminStatus ?? 'pending') : (prev?.adminStatus === 'approved' ? 'approved' : null);
+  await ref.set({ ...data, email, adminStatus, updatedAt: now(), ...created(snap) }, { merge: true });
+  return { adminStatus };
+});
+
+export const traceDecideAdmin = call(ADMIN, s.decideAdminInputSchema, async ({ uid, data }) => {
+  const ref = db.doc(`trace_profiles/${data.uid}`);
+  const profile = (await ref.get()).data() as s.ProfileDoc | undefined;
+  if (!profile) fail('not-found', 'This person has not set up a profile.');
+  const user = await auth.getUser(data.uid);
+  const staffRef = db.doc(`trace_staff/${data.uid}`);
+  const staff = (await staffRef.get()).data();
+  // Never downgrade someone who already has a stronger Trace role.
+  const keepsOwnRole = staff?.active && ['super_admin', 'supervisor'].includes(staff.role);
+  if (data.uid === uid && !data.approve) fail('failed-precondition', 'You cannot remove your own access.');
+  if (!keepsOwnRole) {
+    const claims = { ...user.customClaims };
+    if (data.approve) claims.traceRole = 'viewer';
+    else delete claims.traceRole;
+    await auth.setCustomUserClaims(user.uid, claims);
+    await staffRef.set(
+      {
+        email: user.email ?? profile.email,
+        name: profile.name,
+        phone: staff?.phone ?? null,
+        role: 'viewer',
+        active: data.approve,
+        geodha: s.geodhaProfile((await geodhaDb.doc(`users/${user.uid}`).get()).data()),
+        updatedAt: now(),
+        updatedBy: uid,
+        ...(staff ? {} : { createdAt: now() }),
+      },
+      { merge: true },
+    );
+  }
+  await ref.update({ adminStatus: data.approve ? 'approved' : 'rejected', decidedBy: uid, decidedAt: now() });
+  return { adminStatus: data.approve ? 'approved' : 'rejected' };
+});
+
+export const traceSubmitReport = signedIn(s.submitReportInputSchema, async ({ uid, email, data }) => {
+  const profile = (await db.doc(`trace_profiles/${uid}`).get()).data() as s.ProfileDoc | undefined;
+  if (!profile) fail('failed-precondition', 'Set up your profile before submitting reports.');
+  const form = forms.formById(data.formId) ?? fail('invalid-argument', 'This form no longer exists. Refresh the app.');
+  const { errors, clean } = forms.validateAnswers(form, data.answers);
+  const first = form.fields.find((f) => errors[f.id]);
+  if (first) fail('invalid-argument', `${first.label}: ${errors[first.id]}`);
+
+  // Photos must be in the submitter's own folder for this draft, and uploaded.
+  const photos: forms.PhotoAnswer[] = [];
+  for (const field of form.fields) {
+    if (field.type !== 'photo' || !clean[field.id]) continue;
+    const list = (clean[field.id] as forms.PhotoAnswer[]).map((p) => ({
+      path: String(p.path ?? ''),
+      lat: p.lat,
+      lng: p.lng,
+      accuracyM: Number.isFinite(p.accuracyM) ? p.accuracyM : null,
+      capturedAt: Number(p.capturedAt) || 0,
+    }));
+    for (const p of list) {
+      if (!p.path.startsWith(`reports/${uid}/${data.clientId}/`) || p.path.includes('..')) fail('invalid-argument', 'A photo was not uploaded from this device.');
+    }
+    const found = await Promise.all(list.map((p) => bucket().file(p.path).exists()));
+    if (found.some(([ok]) => !ok)) fail('failed-precondition', 'A photo upload did not finish. Please submit again.');
+    clean[field.id] = list;
+    photos.push(...list);
+  }
+
+  const ref = db.doc(`trace_reports/${uid}_${data.clientId}`);
+  const at = photos[0] ?? (Object.values(clean).find((v) => v && typeof v === 'object' && 'lat' in (v as object)) as forms.GeoFix | undefined);
+  try {
+    await ref.create({
+      formId: form.id,
+      formVersion: form.version,
+      formTitle: form.title,
+      ward: data.ward,
+      organization: profile.organization,
+      profileRole: profile.role,
+      answers: clean,
+      photoPaths: photos.map((p) => p.path),
+      location: at ? { lat: at.lat, lng: at.lng, accuracyM: at.accuracyM ?? null } : null,
+      date: s.istDateString(),
+      startedAt: data.startedAt,
+      submittedBy: uid,
+      submittedByName: profile.name,
+      submittedByEmail: email,
+      submittedAt: now(),
+    });
+  } catch (e) {
+    // Already saved by an earlier attempt whose reply was lost: report success again.
+    if ((e as { code?: number }).code !== 6) throw e;
+  }
+  return { id: ref.id };
 });

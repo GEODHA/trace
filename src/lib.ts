@@ -14,6 +14,8 @@ import {
   type DailyEntryDoc,
   type GeoPoint,
   type HouseholdDoc,
+  type ProfileDoc,
+  type ReportDoc,
   type Role,
   type RouteDoc,
   type StaffDoc,
@@ -49,15 +51,18 @@ if (process.env.EXPO_PUBLIC_USE_EMULATORS === 'true' && !auth.emulatorConfig) {
 // ---------- Auth ----------
 
 interface AuthState {
-  status: 'loading' | 'signedOut' | 'noAccess' | 'ready';
+  /** needsProfile: signed in, but has not said who they are yet. ready: may use the app. */
+  status: 'loading' | 'signedOut' | 'needsProfile' | 'ready';
   user: User | null;
+  /** Trace role from the account's claims; null for field users who only report. */
   role: Role | null;
   staff: StaffDoc | null;
+  profile: ProfileDoc | null;
 }
-export const useAuth = create<AuthState>(() => ({ status: 'loading', user: null, role: null, staff: null }));
+export const useAuth = create<AuthState>(() => ({ status: 'loading', user: null, role: null, staff: null, profile: null }));
 
 export async function checkAccess(user = auth.currentUser) {
-  if (!user) return useAuth.setState({ status: 'signedOut', user: null, role: null, staff: null });
+  if (!user) return useAuth.setState({ status: 'signedOut', user: null, role: null, staff: null, profile: null });
   // Force a fresh token so a role granted moments ago is picked up without signing out.
   let role = (await user.getIdTokenResult(true)).claims.traceRole as Role;
   if (!ROLES.includes(role)) {
@@ -65,13 +70,22 @@ export async function checkAccess(user = auth.currentUser) {
     const restored = await call<{ role: Role | null }>('RestoreRole', {}).catch(() => null);
     if (restored?.role) role = (await user.getIdTokenResult(true)).claims.traceRole as Role;
   }
-  const staff = ROLES.includes(role) ? await getOne<StaffDoc>('trace_staff', user.uid).catch(() => null) : null;
-  useAuth.setState(staff?.active ? { status: 'ready', user, role, staff } : { status: 'noAccess', user, role: null, staff: null });
+  const [staff, profile] = await Promise.all([
+    ROLES.includes(role) ? getOne<StaffDoc>('trace_staff', user.uid).catch(() => null) : null,
+    getOne<ProfileDoc>('trace_profiles', user.uid).catch(() => null),
+  ]);
+  const activeRole = staff?.active ? role : null;
+  // Super admins may skip the field profile; everyone else sets one up first.
+  const status = profile || activeRole === 'super_admin' ? 'ready' : 'needsProfile';
+  useAuth.setState({ status, user, role: activeRole, staff: staff?.active ? staff : null, profile });
 }
 onAuthStateChanged(auth, (user) => {
   useAuth.setState({ status: 'loading' });
   void checkAccess(user);
 });
+
+/** Where a person lands after signing in. */
+export const homeFor = (role: Role | null) => (role === 'viewer' || role === 'super_admin' ? '/submissions' : '/report');
 
 // ---------- Reads ----------
 
@@ -100,6 +114,10 @@ export const load = {
   blackspots: (from: string, to = from) =>
     list<BlackspotDoc>('trace_blackspots', ...mine(), ...range(from, to)).then((r) => r.sort((a, b) => b.capturedAt - a.capturedAt)),
   households: (from: string, to: string) => list<HouseholdDoc>('trace_households', ...range(from, to)),
+  profiles: () => list<ProfileDoc>('trace_profiles').then(sortBy('name')),
+  myReports: () => list<ReportDoc>('trace_reports', where('submittedBy', '==', auth.currentUser!.uid), orderBy('submittedAt', 'desc'), limit(30)),
+  reports: (from: string, to: string) =>
+    list<ReportDoc>('trace_reports', ...range(from, to)).then((r) => r.sort((a, b) => (b.submittedAt?.seconds ?? 0) - (a.submittedAt?.seconds ?? 0))),
   recentHouseholds: () => list<HouseholdDoc>('trace_households', ...mine('visitorUids', 'array-contains'), orderBy('updatedAt', 'desc'), limit(50)),
 };
 

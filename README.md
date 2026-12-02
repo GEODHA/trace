@@ -12,6 +12,8 @@ It is a web app built with Expo (React Native Web), backed by Firebase (Auth, Fi
 | **Supervisor**  | For each assigned route, enter wet, dry and reject waste (kg, default 0) with a comment, for today and up to 2 days back; add blackspots with a geotagged photo, an optional quantity and a comment; record household visits             |
 | **Viewer**      | See the dashboard and export CSVs; change nothing                                                                                                                                                                                        |
 
+**Field reporting (pilot).** Anyone who signs in sets up a short profile (name, ward, organization, and role: Supervisor, Link worker / Community mobiliser, or Admin) and can submit reports at once. Choosing Admin asks for data access, which a super admin approves under Setup, Access; approved admins get the Viewer role and see Field data, with ward totals, a map, each report with its photos, and CSV exports. The forms (Commercial Waste Generator Survey and Survey of Building Owners) are defined as data in `firebase/functions/src/shared/forms.ts`, which the app renders and the `traceSubmitReport` function validates. Photos are taken in an in-app camera, so they cannot come from the gallery, and are stamped with the GPS fix and time. Reports in progress are saved as drafts on the phone (IndexedDB, photos included) after every change, survive a lost signal or a closed tab, and resubmitting a draft never saves it twice. The pilot wards are listed in `WARDS` in `shared/schemas.ts`. Signed-out visitors see a read-only preview of the forms.
+
 **Household survey.** BBMP code with marking number, status (Available, Locked, Vacant), link worker, auto number, building owner and citizen names and mobiles, and site address. GPS is captured automatically and the street is filled in from it. Owner and citizen details are required only for an Available house. A BBMP code recorded before updates that household and keeps a visit history; blank answers on a revisit keep earlier ones.
 
 **Dashboard.** Date range and route filters; totals and segregation; tables by route and by day; route-days missing an entry; a map of blackspots and households; a photo gallery; visits per link worker; CSV exports of entries, blackspots and households.
@@ -51,6 +53,9 @@ Trace runs in the same Firebase project as the Geodha app and shares its account
 src/app/                    Screens (expo-router), plain HTML elements
 src/lib.ts                  Firebase client, auth, reads, callables, photo and GPS capture, CSV
 src/ui.tsx                  Photo and map components
+src/form.tsx                Renders a reporting form; src/camera.tsx is the live geotagged camera
+src/drafts.ts               Report drafts in IndexedDB and their submission
+firebase/functions/src/shared/forms.ts   The reporting forms and their validation
 src/styles.css              The stylesheet, light and dark mode
 firebase/functions/src/     Cloud Functions (index.ts) and shared/schemas.ts, used by the app too
 firebase/*.rules            Firestore and Storage security rules

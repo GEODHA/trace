@@ -180,3 +180,68 @@ export function isEditableDate(date: string, role: Role, today = istDateString()
   if (role === 'super_admin') return true;
   return role === 'supervisor' && date >= addDays(today, -SUPERVISOR_EDIT_DAYS);
 }
+
+// ---------- Field reporting (pilot): profiles, access requests and form submissions ----------
+
+/** Pilot wards. The first five use the old 198-ward BBMP delimitation; Kasavanahalli uses the new GBA 369 one. */
+export const WARDS = [
+  { id: '174', number: '174', name: 'HSR Layout', delimitation: 'BBMP 198', label: 'HSR Layout | Ward 174' },
+  { id: '175', number: '175', name: 'Bommanahalli', delimitation: 'BBMP 198', label: 'Bommanahalli | Ward 175' },
+  { id: '189', number: '189', name: 'Hongasandra', delimitation: 'BBMP 198', label: 'Hongasandra | Ward 189' },
+  { id: '190', number: '190', name: 'Mangammanapalya', delimitation: 'BBMP 198', label: 'Mangammanapalya | Ward 190' },
+  { id: '191', number: '191', name: 'Singasandra', delimitation: 'BBMP 198', label: 'Singasandra | Ward 191' },
+  { id: 'gba-131', number: '131', name: 'Kasavanahalli', delimitation: 'GBA 369', label: 'Kasavanahalli | BSCC Ward 131 (GBA)' },
+] as const;
+export type WardId = (typeof WARDS)[number]['id'];
+export const WARD_IDS = WARDS.map((w) => w.id) as [WardId, ...WardId[]];
+export const wardName = (id?: string | null) => {
+  return WARDS.find((x) => x.id === id)?.label ?? id ?? '';
+};
+
+export const ORGANIZATIONS = ['Saahas', 'SRI ANNAPOORNESWARI ASSOCIATES'] as const;
+export const PROFILE_ROLES = ['supervisor', 'link_worker', 'admin'] as const;
+export const PROFILE_ROLE_LABELS: Record<(typeof PROFILE_ROLES)[number], string> = {
+  supervisor: 'Supervisor',
+  link_worker: 'Link worker / Community mobiliser',
+  admin: 'Admin',
+};
+export type ProfileRole = (typeof PROFILE_ROLES)[number];
+export type AdminStatus = 'pending' | 'approved' | 'rejected';
+
+export const saveProfileInputSchema = z.object({
+  name: z.string().trim().min(2, 'Enter your name').max(100),
+  ward: z.enum(WARD_IDS, 'Choose your ward'),
+  organization: z.enum(ORGANIZATIONS, 'Choose your organization'),
+  role: z.enum(PROFILE_ROLES, 'Choose your role'),
+});
+export type ProfileDoc = Doc<
+  z.infer<typeof saveProfileInputSchema> & { email: string | null; adminStatus: AdminStatus | null }
+>;
+
+export const decideAdminInputSchema = z.object({ uid: id, approve: z.boolean() });
+
+export const submitReportInputSchema = z.object({
+  formId: z.string().min(1).max(60),
+  /** The draft's id, so a retry after a dropped connection does not save the report twice. */
+  clientId: z.string().regex(/^[a-z0-9-]{8,64}$/, 'Invalid draft id'),
+  ward: z.enum(WARD_IDS, 'Choose the ward'),
+  startedAt: z.number().int().positive(),
+  answers: z.record(z.string().max(60), z.unknown()),
+});
+export type ReportDoc = Doc<{
+  formId: string;
+  formVersion: number;
+  formTitle: string;
+  ward: WardId;
+  organization: string;
+  profileRole: ProfileRole;
+  answers: Record<string, unknown>;
+  photoPaths: string[];
+  location: GeoPoint | null;
+  date: string;
+  startedAt: number;
+  submittedBy: string;
+  submittedByName: string;
+  submittedByEmail: string | null;
+  submittedAt: { seconds: number } | null;
+}>;

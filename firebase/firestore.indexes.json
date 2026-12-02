@@ -24,6 +24,15 @@
         { "fieldPath": "date", "order": "ASCENDING" }
       ]
     }
+,
+    {
+      "collectionGroup": "trace_reports",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "submittedBy", "order": "ASCENDING" },
+        { "fieldPath": "submittedAt", "order": "DESCENDING" }
+      ]
+    }
   ],
   "fieldOverrides": []
 }

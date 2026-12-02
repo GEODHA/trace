@@ -64,3 +64,53 @@ tfoot td { font-weight: 600; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin-right: 4px; }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 10px 16px; border-radius: 8px; background: CanvasText; color: Canvas; z-index: 1000; }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--surface); color: inherit; }
+
+/* ---------- Field reporting ---------- */
+.narrow { max-width: 560px !important; }
+.grid1 { display: grid; gap: 14px; }
+.brand { padding: 24px 0 4px; }
+.brand h1 { margin: 0; color: var(--accent); }
+.small { font-size: 13px; }
+button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; }
+button.link.error { color: var(--danger); }
+button.big { padding: 12px 18px; font-weight: 600; }
+.signin { display: grid; gap: 14px; justify-items: center; text-align: center; }
+.signin form { width: 100%; text-align: left; }
+button.google { display: inline-flex; align-items: center; justify-content: center; gap: 12px; width: 100%; padding: 14px 18px; font-weight: 600; font-size: 16px; border-radius: 10px; background: #fff; color: #1f1f1f; border: 1px solid #c4c7c5; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+button.google:hover:not(:disabled) { background: #f6f8f6; }
+.preview-title { margin-top: 32px; }
+details.preview { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin: 12px 0; }
+details.preview summary { cursor: pointer; }
+details.preview[open] summary { margin-bottom: 12px; }
+fieldset.options { border: 0; padding: 0; margin: 0; }
+fieldset.options legend { font-weight: 500; margin-bottom: 4px; padding: 0; }
+.options { display: grid; gap: 8px; }
+.options .check { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.options input[type='radio'], .options input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--accent); }
+.fields { display: grid; gap: 18px; }
+.field { display: grid; gap: 6px; }
+.field-label { font-weight: 600; }
+.field.has-error .field-label { color: var(--danger); }
+.req { color: var(--danger); }
+.form-section h3 { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
+.form-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 16px 0; }
+.form-card { display: grid; gap: 6px; text-align: left; padding: 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); }
+.form-card:hover { border-color: var(--accent); }
+.sticky-actions { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0; align-items: center; border-top: 1px solid var(--border); }
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.thumb { position: relative; margin: 0; }
+.thumb img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; background: var(--border); }
+.thumb .photo { aspect-ratio: 1; }
+.thumb figcaption { font-size: 12px; }
+.thumb-x { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; padding: 0; border-radius: 14px; background: rgba(0,0,0,.6); color: #fff; border: 0; font-size: 18px; line-height: 1; }
+.camera-btn { padding: 14px; font-weight: 600; border-style: dashed; }
+.camera { position: fixed; inset: 0; z-index: 2000; background: #000; display: flex; flex-direction: column; }
+.camera video { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; }
+.camera-empty { flex: 1; display: grid; place-items: center; color: #ddd; padding: 24px; text-align: center; }
+.camera-bar { padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); background: #000; color: #fff; text-align: center; }
+.camera-bar button:not(.shutter) { background: #222; color: #fff; border-color: #444; }
+.camera-bar button.primary { background: var(--accent); border-color: var(--accent); }
+.camera-ok { color: #7be0a8; margin: 0 0 10px; }
+.camera-warn { color: #f5c06b; margin: 0 0 10px; }
+.shutter { width: 68px; height: 68px; border-radius: 34px; background: #fff; border: 5px solid #888; padding: 0; }
+.shutter:disabled { opacity: .35; }

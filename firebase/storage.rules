@@ -20,6 +20,16 @@ service firebase.storage {
       allow update, delete: if false;
     }
 
+    // Report photos: anyone signed in uploads into their own folder, one folder per draft.
+    match /reports/{userId}/{draftId}/{fileName} {
+      allow create: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.contentType.matches('image/.*')
+        && request.resource.size <= 8 * 1024 * 1024;
+      allow read: if role() in ['super_admin', 'viewer'] || (request.auth != null && request.auth.uid == userId);
+      allow update, delete: if false;
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }

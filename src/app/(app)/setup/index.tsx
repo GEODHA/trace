@@ -1,15 +1,15 @@
 import { Link, router, useLocalSearchParams } from 'expo-router';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react';
-import { ROLES, label, type StaffDoc, type VehicleDoc } from '@shared/schemas';
+import { PROFILE_ROLE_LABELS, ROLES, label, wardName, type ProfileDoc, type StaffDoc, type VehicleDoc } from '@shared/schemas';
 import { auth, call, load, toast, useAction, useLoad, wardLine } from '@/lib';
 import { Err, Wait } from '@/ui';
 
-const TABS = { routes: Routes, people: People, vehicles: Vehicles, generators: GeneratorTypes };
+const TABS = { access: AccessRequests, routes: Routes, people: People, vehicles: Vehicles, generators: GeneratorTypes };
 
 export default function Setup() {
-  const { tab = 'routes' } = useLocalSearchParams<{ tab?: keyof typeof TABS }>();
-  const Tab = TABS[tab] ?? Routes;
+  const { tab = 'access' } = useLocalSearchParams<{ tab?: keyof typeof TABS }>();
+  const Tab = TABS[tab] ?? AccessRequests;
   return (
     <>
       <h1>Setup</h1>
@@ -205,5 +205,76 @@ function GeneratorTypes() {
         Save types
       </button>
     </section>
+  );
+}
+
+/** People who chose "Admin" in their profile ask to see the data; approving gives them the viewer role. */
+function AccessRequests() {
+  const list = useLoad(load.profiles, []);
+  const { busy, error, run } = useAction();
+  const decide = (p: ProfileDoc, approve: boolean) =>
+    run(async () => {
+      if (!approve && !window.confirm(`Remove data access for ${p.name}? They can still submit reports.`)) return;
+      await call('DecideAdmin', { uid: p.id, approve });
+      toast(approve ? `${p.name} can now view field data` : `${p.name} has no data access`);
+      list.reload();
+    });
+  if (!list.data) return <Wait error={list.error} />;
+  const admins = list.data.filter((p) => p.role === 'admin' || p.adminStatus);
+  const order = { pending: 0, approved: 1, rejected: 2 } as const;
+  admins.sort((a, b) => order[a.adminStatus ?? 'pending'] - order[b.adminStatus ?? 'pending']);
+  const row = (p: ProfileDoc) => (
+    <li key={p.id}>
+      <b>{p.name}</b> <span className="muted">{[p.email, p.organization, wardName(p.ward)].filter(Boolean).join(', ')}</span>
+      <br />
+      <span className={p.adminStatus === 'approved' ? 'ok' : p.adminStatus === 'rejected' ? 'muted' : 'warn'}>{label(p.adminStatus ?? 'pending')}</span>{' '}
+      {p.adminStatus !== 'approved' ? (
+        <button className="primary" disabled={busy} onClick={() => void decide(p, true)}>
+          Approve
+        </button>
+      ) : null}{' '}
+      {p.adminStatus !== 'rejected' ? (
+        <button disabled={busy} onClick={() => void decide(p, false)}>
+          {p.adminStatus === 'approved' ? 'Remove access' : 'Decline'}
+        </button>
+      ) : null}
+    </li>
+  );
+  return (
+    <>
+      <section>
+        <h2>Admin access requests</h2>
+        <p className="muted">Anyone signed in can submit reports. Only approved admins can view and export the field data.</p>
+        <Err>{error}</Err>
+        {admins.length ? <ul className="list">{admins.map(row)}</ul> : <p className="muted">No requests yet.</p>}
+      </section>
+      <section>
+        <h2>Everyone with a profile ({list.data.length})</h2>
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Ward</th>
+                <th>Organization</th>
+                <th>Role</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.data.map((p) => (
+                <tr key={p.id}>
+                  <td>{p.name}</td>
+                  <td>{p.email}</td>
+                  <td>{wardName(p.ward)}</td>
+                  <td>{p.organization}</td>
+                  <td>{PROFILE_ROLE_LABELS[p.role]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
   );
 }
