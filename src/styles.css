@@ -114,3 +114,55 @@ fieldset.options legend { font-weight: 500; margin-bottom: 4px; padding: 0; }
 .camera-warn { color: #f5c06b; margin: 0 0 10px; }
 .shutter { width: 68px; height: 68px; border-radius: 34px; background: #fff; border: 5px solid #888; padding: 0; }
 .shutter:disabled { opacity: .35; }
+
+/* ---------- Navigation: top bar on wide screens, bottom tab bar on phones ---------- */
+nav.tabs { display: flex; gap: 4px 18px; align-items: center; flex-wrap: wrap; }
+nav.tabs a { display: inline-flex; gap: 6px; align-items: center; text-decoration: none; padding: 4px 0; }
+nav.tabs a.active { font-weight: 700; border-bottom: 2px solid var(--accent); }
+.tabs-brand { margin-right: 8px; }
+@media (max-width: 720px) {
+  .has-tabs > main { padding-bottom: 96px; }
+  nav.tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; max-width: none !important;
+    display: flex; flex-wrap: nowrap; justify-content: space-around; gap: 0; overflow-x: auto;
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom)) !important;
+    background: var(--surface); border-top: 1px solid var(--border); border-bottom: 0;
+  }
+  .tabs-brand { display: none; }
+  nav.tabs a { flex: 1 0 64px; flex-direction: column; gap: 2px; padding: 4px 2px; border: 0 !important; font-size: 11px; font-weight: 500; color: var(--muted) !important; }
+  nav.tabs a .tab-icon { font-size: 20px; line-height: 1; filter: grayscale(1); opacity: .7; }
+  nav.tabs a.active, nav.tabs a.active * { color: var(--accent) !important; font-weight: 700; }
+  nav.tabs a.active .tab-icon { filter: none; opacity: 1; }
+  .sticky-actions { bottom: calc(64px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 24px; margin: 16px 0 8px; }
+}
+
+/* ---------- Complete data ---------- */
+.filters { display: grid; gap: 10px; margin: 12px 0 16px; }
+.filters select, .filters input { width: 100%; min-height: 44px; }
+.segmented { display: flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.segmented button { flex: 1; border: 0; border-radius: 0; min-height: 44px; background: var(--surface); }
+.segmented button.on { background: var(--accent); color: #fff; font-weight: 600; }
+.cards { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.entry { width: 100%; display: grid; gap: 6px; text-align: left; padding: 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
+.entry:active { border-color: var(--accent); }
+.entry-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--border); color: inherit; margin-left: 6px; }
+.chips .chip { margin-left: 0; }
+.warn-chip { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.wet-chip { background: color-mix(in srgb, var(--wet) 18%, transparent); color: var(--wet); }
+.field.is-missing { border-left: 3px solid var(--warn); padding-left: 10px; }
+.nearby { display: grid; gap: 8px; border-color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--surface)); border-radius: 12px; padding: 12px 14px; margin: 12px 0; border: 1px solid var(--warn); }
+.thumb-link { display: grid; place-items: center; aspect-ratio: 1; border-radius: 8px; background: var(--border); font-weight: 600; text-decoration: none; }
+.banner-link { display: block; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--surface)); text-decoration: none; margin: 12px 0; }
+
+/* Touch-friendly controls on phones */
+@media (max-width: 720px) {
+  input:not([type='checkbox']):not([type='radio']), select, textarea, button { min-height: 44px; font-size: 16px; }
+  .sticky-actions { gap: 8px; }
+  .sticky-actions .primary { flex: 1 1 100%; }
+}
+.sticky-actions { display: block; }
+.sticky-actions .primary { width: 100%; }
+.nearby-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; }

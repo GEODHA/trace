@@ -115,6 +115,9 @@ export const load = {
     list<BlackspotDoc>('trace_blackspots', ...mine(), ...range(from, to)).then((r) => r.sort((a, b) => b.capturedAt - a.capturedAt)),
   households: (from: string, to: string) => list<HouseholdDoc>('trace_households', ...range(from, to)),
   profiles: () => list<ProfileDoc>('trace_profiles').then(sortBy('name')),
+  /** Commercial survey entries for a ward, shared with every field user to complete. */
+  commercial: (ward: string) => list<ReportDoc>('trace_reports', where('formId', '==', 'commercial-generator'), where('ward', '==', ward)),
+  report: (id: string) => getOne<ReportDoc>('trace_reports', id),
   myReports: () => list<ReportDoc>('trace_reports', where('submittedBy', '==', auth.currentUser!.uid), orderBy('submittedAt', 'desc'), limit(30)),
   reports: (from: string, to: string) =>
     list<ReportDoc>('trace_reports', ...range(from, to)).then((r) => r.sort((a, b) => (b.submittedAt?.seconds ?? 0) - (a.submittedAt?.seconds ?? 0))),

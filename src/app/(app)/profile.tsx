@@ -1,5 +1,6 @@
+import { signOut } from 'firebase/auth';
 import { label } from '@shared/schemas';
-import { useAuth } from '@/lib';
+import { auth, useAuth } from '@/lib';
 import { ProfileForm } from '@/profile';
 
 export default function Profile() {
@@ -16,6 +17,11 @@ export default function Profile() {
       {status === 'rejected' ? <p className="warn">Admin access was not approved. Contact the Geodha team if this is a mistake.</p> : null}
       {status === 'approved' ? <p className="ok">Admin access approved: you can view and export field data.</p> : null}
       <ProfileForm />
+      <p>
+        <button className="big" style={{ width: '100%' }} onClick={() => signOut(auth)}>
+          Sign out
+        </button>
+      </p>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { getDownloadURL, ref } from 'firebase/storage';
 import { useState } from 'react';
-import { FORMS, answerText, formById, type PhotoAnswer } from '@shared/forms';
+import { FORMS, answerText, formById, missingLabels, type PhotoAnswer } from '@shared/forms';
 import { ORGANIZATIONS, PROFILE_ROLE_LABELS, WARDS, addDays, istDateString, wardName, type ReportDoc } from '@shared/schemas';
 import { downloadCsv, fmtDate, load, mapLink, storage, toast, useAction, useLoad } from '@/lib';
 import { MAP_COLORS, MapView, Photo, Wait, type MapPoint } from '@/ui';
@@ -36,7 +36,7 @@ export default function Submissions() {
       await Promise.all(list.flatMap((r) => r.photoPaths.map(async (p) => urls.set(p, await getDownloadURL(ref(storage, p)).catch(() => p)))));
       downloadCsv(
         `${form.id}_${from}_${to}.csv`,
-        ['Submitted at', 'Report id', 'Ward', 'Organization', 'Role', 'Name', 'Email', 'Latitude', 'Longitude', ...fields.map((f) => f.label), ...photoFields.map((f) => `${f.label} links`)],
+        ['Submitted at', 'Report id', 'Ward', 'Organization', 'Role', 'Name', 'Email', 'Latitude', 'Longitude', ...fields.map((f) => f.label), ...photoFields.map((f) => `${f.label} links`), 'Missing count', 'Missing', 'Old form ID', 'Location note', 'Import notes', 'Last updated by'],
         list.map((r) => [
           when(r),
           r.id,
@@ -48,7 +48,13 @@ export default function Submissions() {
           r.location?.lat,
           r.location?.lng,
           ...fields.map((f) => answerText(f, r.answers)),
-          ...photoFields.map((f) => ((r.answers[f.id] as PhotoAnswer[] | undefined) ?? []).map((p) => urls.get(p.path)).join(' ')),
+          ...photoFields.map((f) => ((r.answers[f.id] as PhotoAnswer[] | undefined) ?? []).map((p) => (p.path ? urls.get(p.path) : p.url)).join(' ')),
+          (r.missing ?? []).length,
+          missingLabels(form, r.missing ?? []).join('; '),
+          r.legacyId ?? '',
+          r.locationNote ?? '',
+          r.importNotes ?? '',
+          r.updatedByName ?? '',
         ]),
       );
     });
@@ -162,8 +168,9 @@ export default function Submissions() {
               return (
                 <li key={r.id}>
                   <a href="#" onClick={(e) => (e.preventDefault(), setOpen(open === r.id ? null : r.id))}>
-                    <b>{r.formTitle}</b>
+                    <b>{r.title ?? r.formTitle}</b>
                   </a>{' '}
+                  {r.missing?.length ? <span className="chip warn-chip">{r.missing.length} missing</span> : null}{' '}
                   <span className="muted">
                     {[wardName(r.ward), r.submittedByName, r.organization, when(r) || fmtDate(r.date)].filter(Boolean).join(', ')}
                   </span>
@@ -177,8 +184,14 @@ export default function Submissions() {
                               <div className="muted">{f.label}</div>
                               <div className="thumbs">
                                 {(r.answers[f.id] as PhotoAnswer[]).map((p) => (
-                                  <figure key={p.path} className="thumb">
-                                    <Photo path={p.path} />
+                                  <figure key={p.path ?? p.url} className="thumb">
+                                    {p.path ? (
+                                      <Photo path={p.path} />
+                                    ) : (
+                                      <a className="thumb-link" href={p.url} target="_blank" rel="noopener noreferrer">
+                                        Old photo ↗
+                                      </a>
+                                    )}
                                     <figcaption className="muted">
                                       <a href={mapLink(p)} target="_blank" rel="noopener noreferrer">
                                         Map

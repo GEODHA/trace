@@ -228,6 +228,13 @@ export const submitReportInputSchema = z.object({
   startedAt: z.number().int().positive(),
   answers: z.record(z.string().max(60), z.unknown()),
 });
+export const updateReportInputSchema = z.object({
+  reportId: id,
+  clientId: z.string().regex(/^[a-z0-9-]{8,64}$/, 'Invalid draft id'),
+  ward: z.enum(WARD_IDS, 'Choose the ward'),
+  answers: z.record(z.string().max(60), z.unknown()),
+});
+
 export type ReportDoc = Doc<{
   formId: string;
   formVersion: number;
@@ -237,7 +244,19 @@ export type ReportDoc = Doc<{
   profileRole: ProfileRole;
   answers: Record<string, unknown>;
   photoPaths: string[];
+  /** Name shown in lists, e.g. the shop name. */
+  title?: string | null;
+  /** Required questions still unanswered (reports imported from the Google Form, or updated in part). */
+  missing?: string[];
   location: GeoPoint | null;
+  /** Imported reports: where they came from, their original ID and how sure their location is. */
+  source?: 'google-form';
+  legacyId?: string;
+  locationNote?: string | null;
+  importNotes?: string | null;
+  updatedAt?: { seconds: number } | null;
+  updatedByName?: string;
+  editCount?: number;
   date: string;
   startedAt: number;
   submittedBy: string;

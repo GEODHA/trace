@@ -376,32 +376,41 @@ check('a field user uploads a report photo to their own folder', await canRead(u
 check('a field user cannot upload into another folder', !(await canRead(upload(field, `reports/${field2.uid}/${draft}/p1.jpg`))));
 
 const commercial = (answers, id = draft) => field.call('traceSubmitReport', { formId: 'commercial-generator', clientId: id, ward: '174', startedAt: Date.now() - 60000, answers });
-await expectError('the shop photo is required', commercial({ landmark: '27th Main', disposalMethod: 'GBA collection' }), /photo/i);
-await expectError(
-  'a photo from another draft is refused',
-  commercial({ shopPhoto: [{ path: `reports/${field.uid}/other-draft-0000/p1.jpg`, ...at, capturedAt: Date.now() }], landmark: 'x', disposalMethod: 'GBA collection' }),
-  /uploaded/,
-);
-await expectError(
-  '"Other" needs a description',
-  commercial({ shopPhoto: [{ path: reportPhoto, ...at, capturedAt: Date.now() }], landmark: 'x', disposalMethod: 'GBA collection', businessType: 'Other' }),
-  /Other/,
-);
+const photo = { path: reportPhoto, ...at, capturedAt: Date.now() };
 const good = {
-  shopPhoto: [{ path: reportPhoto, ...at, capturedAt: Date.now() }],
-  landmark: 'Near BDA Complex, 27th Main',
+  shopPhoto: [photo],
+  location: at,
+  street: '27th Main',
+  landmark: 'Near BDA Complex',
+  kind: 'Shop / commercial',
   shopName: 'Sri Ganesha Stores',
   businessType: 'Grocery / Kirana',
   wasteTypes: ['Wet / organic', 'Dry'],
   quantityPerDay: '2 to 5 kg',
   disposalMethod: 'GBA collection',
   vendorName: 'should be dropped',
-  segregation: 'Partially segregated',
+  collectionFrequency: 'Daily',
+  segregation: "Don't know",
 };
+const { shopPhoto: _photo, ...noPhoto } = good;
+await expectError('the shop photo is required', commercial(noPhoto), /photo/i);
+await expectError('collection questions are required on a new report', commercial({ ...good, segregation: '' }), /segregated/i);
+await expectError('a shop name is needed unless there is no signboard', commercial({ ...good, shopName: '' }), /signboard/i);
+const unnamed = clientId();
+await upload(field, `reports/${field.uid}/${unnamed}/p.jpg`);
+const noName = { ...good, shopName: '', noSignboard: ['No signboard'], shopPhoto: [{ ...photo, path: `reports/${field.uid}/${unnamed}/p.jpg` }] };
+check('"No signboard" stands in for the name', !!(await commercial(noName, unnamed)).id);
+await expectError(
+  'a photo from another draft is refused',
+  commercial({ ...good, shopPhoto: [{ ...photo, path: `reports/${field.uid}/other-draft-0000/p1.jpg` }] }),
+  /uploaded/,
+);
+await expectError('"Other" needs a description', commercial({ ...good, businessType: 'Other' }), /Other/);
+await expectError('an apartment needs its number of flats', commercial({ ...good, kind: 'Apartment / PG / residential', composting: 'No' }), /flats/i);
 const sent = await commercial(good);
 const resent = await commercial(good);
 const report = (await getDoc(doc(field.db, 'trace_reports', sent.id))).data();
-check('a commercial survey is saved', report?.formId === 'commercial-generator' && report?.answers.shopName === 'Sri Ganesha Stores' && report?.location?.lat === at.lat);
+check('a commercial survey is saved', report?.formId === 'commercial-generator' && report?.title === 'Sri Ganesha Stores' && report?.location?.lat === at.lat && report?.missing?.length === 0);
 check('profile details are recorded on the report', report?.submittedByName === 'Field One' && report?.organization === 'SRI ANNAPOORNESWARI ASSOCIATES');
 check('a hidden question is not saved', report?.answers.vendorName === undefined);
 check('resubmitting the same draft does not duplicate it', resent.id === sent.id);
@@ -414,7 +423,7 @@ const locked = await building({ ...house, status: 'Locked' });
 check('a locked building is saved without owner details', !!locked.id);
 await expectError('mobile numbers are checked', building({ ...house, ownerName: 'A', ownerMobile: '12345', citizenName: 'B', citizenMobile: '9876543210' }), /mobile/);
 
-check('a field user cannot read another person\'s report', !(await canRead(getDoc(doc(field2.db, 'trace_reports', sent.id)))));
+check("a field user cannot read another person's building survey", !(await canRead(getDoc(doc(field.db, 'trace_reports', locked.id)))));
 check('a field user cannot list all reports', !(await canRead(getDocs(collection(field.db, 'trace_reports')))));
 check('a viewer reads all reports', (await getDocs(query(collection(viewer.db, 'trace_reports'), where('date', '==', istToday())))).size >= 2);
 
@@ -429,6 +438,45 @@ check('an approved admin sees report photos', await canRead(getDownloadURL(ref(b
 await admin.call('traceDecideAdmin', { uid: boss.uid, approve: false });
 await boss.auth.currentUser.getIdToken(true);
 check('removing admin access stops reads', !(await canRead(getDocs(collection(boss.db, 'trace_reports')))));
+
+// ---- Importing the Google Form responses, and completing reports ----
+const xlsx = process.env.IMPORT_XLSX;
+if (xlsx) {
+  execFileSync('node', ['scripts/import-commercial.mjs', xlsx], { env: { ...process.env, GCLOUD_PROJECT: PROJECT }, stdio: 'inherit' });
+  const imported = (await getDoc(doc(viewer.db, 'trace_reports', 'gform_KWG-002'))).data();
+  check('imported entries keep their old ID, supervisor and Drive photo', imported?.legacyId === 'KWG-002' && imported?.submittedByName === 'Bharath' && imported?.answers.shopPhoto?.[0]?.url?.includes('drive.google.com'));
+  const untouched = (await getDoc(doc(viewer.db, 'trace_reports', 'gform_KWG-003'))).data();
+  check('imported entries list what is missing', untouched?.missing.includes('vendorName') && untouched?.missing.includes('segregation'));
+  const again = execFileSync('node', ['scripts/import-commercial.mjs', xlsx], { env: { ...process.env, GCLOUD_PROJECT: PROJECT } }).toString();
+  check('importing again skips entries already there', /Imported 0, skipped 217/.test(again));
+}
+
+const wardList = await getDocs(query(collection(field2.db, 'trace_reports'), where('formId', '==', 'commercial-generator'), where('ward', '==', '174')));
+check("a field user lists their ward's commercial survey entries", wardList.docs.some((d) => d.id === sent.id));
+check('building surveys stay private to whoever made them', !(await canRead(getDocs(query(collection(field.db, 'trace_reports'), where('formId', '==', 'building-owner'))))));
+
+const editId = clientId();
+const update = (answers, reportId = sent.id, c = field2) => c.call('traceUpdateReport', { reportId, clientId: editId, ward: '174', answers });
+const partial = await update({ ...report.answers, segregation: undefined, collectionFrequency: 'Alternate days', vendorName: undefined });
+const updated = (await getDoc(doc(viewer.db, 'trace_reports', sent.id))).data();
+check('another field user can complete or correct a report', partial.changed === 2 && updated?.answers.collectionFrequency === 'Alternate days');
+check('an update may leave questions blank, which stay on the missing list', updated?.missing.includes('segregation') && updated?.updatedByName === 'Link Worker');
+check('the existing photo is kept on update', updated?.answers.shopPhoto?.[0]?.path === reportPhoto);
+const history = await getDocs(collection(viewer.db, 'trace_reports', sent.id, 'edits'));
+check('each update is kept in the history', history.size === 1 && history.docs[0].data().changed.collectionFrequency.from === 'Daily');
+await expectError('updates are still checked', update({ ...updated.answers, vendorPhone: '123', disposalMethod: 'Private vendor' }), /Vendor phone/);
+await expectError(
+  "an update cannot pull in someone else's photo",
+  update({ ...updated.answers, shopPhoto: [{ ...photo, path: `reports/${field.uid}/${clientId()}/x.jpg` }] }),
+  /uploaded/,
+);
+await expectError('building surveys cannot be edited', update({ status: 'Vacant' }, locked.id, field2), /cannot be changed/);
+if (xlsx) {
+  const legacy = (await getDoc(doc(viewer.db, 'trace_reports', 'gform_KWG-002'))).data();
+  const fixed = await update({ ...legacy.answers, vendorName: 'Naveen', location: at }, 'gform_KWG-002');
+  const after = (await getDoc(doc(viewer.db, 'trace_reports', 'gform_KWG-002'))).data();
+  check('an imported entry is completed, keeping its Drive photo', !fixed.missing.includes('vendorName') && after?.answers.shopPhoto?.[0]?.url === legacy.answers.shopPhoto[0].url);
+}
 
 for (const c of [field, field2, boss]) await deleteApp(c.app);
 for (const c of [admin, sup, sup2, viewer, nobody]) await deleteApp(c.app);

@@ -350,6 +350,44 @@ export const traceDecideAdmin = call(ADMIN, s.decideAdminInputSchema, async ({ u
   return { adminStatus: data.approve ? 'approved' : 'rejected' };
 });
 
+/**
+ * Checks the photos in cleaned answers: each must be uploaded into the caller's folder for this
+ * draft, or already be on the report being updated. Returns them, reduced to the stored fields.
+ */
+async function checkPhotos(form: forms.FormDef, clean: forms.Answers, uid: string, clientId: string, previous: forms.Answers = {}) {
+  const photos: forms.PhotoAnswer[] = [];
+  for (const field of form.fields) {
+    if (field.type !== 'photo' || !clean[field.id]) continue;
+    const before = ((previous[field.id] as forms.PhotoAnswer[] | undefined) ?? []).map((p) => p.path ?? p.url);
+    const list = (clean[field.id] as forms.PhotoAnswer[]).map((p) => {
+      const kept = before.includes(p.path ?? p.url);
+      if (!kept && (!p.path || !p.path.startsWith(`reports/${uid}/${clientId}/`) || p.path.includes('..'))) {
+        fail('invalid-argument', 'A photo was not uploaded from this device.');
+      }
+      const out: forms.PhotoAnswer = { lat: p.lat, lng: p.lng, accuracyM: Number.isFinite(p.accuracyM) ? p.accuracyM : null, capturedAt: Number(p.capturedAt) || 0 };
+      if (p.path) out.path = p.path;
+      if (p.url && kept) out.url = p.url;
+      return { out, isNew: !kept };
+    });
+    const fresh = list.filter((p) => p.isNew);
+    const found = await Promise.all(fresh.map((p) => bucket().file(p.out.path!).exists()));
+    if (found.some(([ok]) => !ok)) fail('failed-precondition', 'A photo upload did not finish. Please try again.');
+    clean[field.id] = list.map((p) => p.out);
+    photos.push(...list.map((p) => p.out));
+  }
+  return photos;
+}
+
+/** Where a report sits on the map: its location answer, else its first photo. */
+const reportLocation = (clean: forms.Answers, photos: forms.PhotoAnswer[]) => {
+  const at = (Object.values(clean).find((v) => v && typeof v === 'object' && !Array.isArray(v) && 'lat' in (v as object)) as forms.GeoFix | undefined) ?? photos[0];
+  return at ? { lat: at.lat, lng: at.lng, accuracyM: at.accuracyM ?? null } : null;
+};
+
+/** Text for the report's name in lists, e.g. the shop name. */
+const reportTitle = (form: forms.FormDef, clean: forms.Answers) =>
+  (form.titleField && typeof clean[form.titleField] === 'string' ? (clean[form.titleField] as string) : null) || null;
+
 export const traceSubmitReport = signedIn(s.submitReportInputSchema, async ({ uid, email, data }) => {
   const profile = (await db.doc(`trace_profiles/${uid}`).get()).data() as s.ProfileDoc | undefined;
   if (!profile) fail('failed-precondition', 'Set up your profile before submitting reports.');
@@ -357,40 +395,22 @@ export const traceSubmitReport = signedIn(s.submitReportInputSchema, async ({ ui
   const { errors, clean } = forms.validateAnswers(form, data.answers);
   const first = form.fields.find((f) => errors[f.id]);
   if (first) fail('invalid-argument', `${first.label}: ${errors[first.id]}`);
-
-  // Photos must be in the submitter's own folder for this draft, and uploaded.
-  const photos: forms.PhotoAnswer[] = [];
-  for (const field of form.fields) {
-    if (field.type !== 'photo' || !clean[field.id]) continue;
-    const list = (clean[field.id] as forms.PhotoAnswer[]).map((p) => ({
-      path: String(p.path ?? ''),
-      lat: p.lat,
-      lng: p.lng,
-      accuracyM: Number.isFinite(p.accuracyM) ? p.accuracyM : null,
-      capturedAt: Number(p.capturedAt) || 0,
-    }));
-    for (const p of list) {
-      if (!p.path.startsWith(`reports/${uid}/${data.clientId}/`) || p.path.includes('..')) fail('invalid-argument', 'A photo was not uploaded from this device.');
-    }
-    const found = await Promise.all(list.map((p) => bucket().file(p.path).exists()));
-    if (found.some(([ok]) => !ok)) fail('failed-precondition', 'A photo upload did not finish. Please submit again.');
-    clean[field.id] = list;
-    photos.push(...list);
-  }
+  const photos = await checkPhotos(form, clean, uid, data.clientId);
 
   const ref = db.doc(`trace_reports/${uid}_${data.clientId}`);
-  const at = photos[0] ?? (Object.values(clean).find((v) => v && typeof v === 'object' && 'lat' in (v as object)) as forms.GeoFix | undefined);
   try {
     await ref.create({
       formId: form.id,
       formVersion: form.version,
       formTitle: form.title,
+      title: reportTitle(form, clean),
       ward: data.ward,
       organization: profile.organization,
       profileRole: profile.role,
       answers: clean,
-      photoPaths: photos.map((p) => p.path),
-      location: at ? { lat: at.lat, lng: at.lng, accuracyM: at.accuracyM ?? null } : null,
+      missing: [],
+      photoPaths: photos.flatMap((p) => (p.path ? [p.path] : [])),
+      location: reportLocation(clean, photos),
       date: s.istDateString(),
       startedAt: data.startedAt,
       submittedBy: uid,
@@ -403,4 +423,49 @@ export const traceSubmitReport = signedIn(s.submitReportInputSchema, async ({ ui
     if ((e as { code?: number }).code !== 6) throw e;
   }
   return { id: ref.id };
+});
+
+/**
+ * Completes or corrects a submitted report (forms marked `editable`). Questions may still be left
+ * blank, since an owner may be away; they stay on the report's `missing` list. Every change is
+ * kept in the report's `edits` history.
+ */
+export const traceUpdateReport = signedIn(s.updateReportInputSchema, async ({ uid, data }) => {
+  const profile = (await db.doc(`trace_profiles/${uid}`).get()).data() as s.ProfileDoc | undefined;
+  if (!profile) fail('failed-precondition', 'Set up your profile before updating reports.');
+  const ref = db.doc(`trace_reports/${data.reportId}`);
+  const report = (await ref.get()).data() as s.ReportDoc | undefined;
+  if (!report) fail('not-found', 'This report no longer exists.');
+  const form = forms.formById(report.formId) ?? fail('failed-precondition', 'This form no longer exists.');
+  if (!form.editable) fail('permission-denied', 'Reports from this form cannot be changed.');
+
+  const { errors, missing, clean } = forms.validateAnswers(form, data.answers);
+  const invalid = form.fields.find((f) => errors[f.id] && !missing.includes(f.id));
+  if (invalid) fail('invalid-argument', `${invalid.label}: ${errors[invalid.id]}`);
+  const photos = await checkPhotos(form, clean, uid, data.clientId, report.answers);
+
+  const changed: Record<string, { from: unknown; to: unknown }> = {};
+  for (const key of new Set([...Object.keys(report.answers), ...Object.keys(clean)])) {
+    const [from, to] = [report.answers[key] ?? null, clean[key] ?? null];
+    if (JSON.stringify(from) !== JSON.stringify(to)) changed[key] = { from, to };
+  }
+  if (!Object.keys(changed).length && data.ward === report.ward) return { id: ref.id, missing, changed: 0 };
+
+  const batch = db.batch();
+  batch.update(ref, {
+    answers: clean,
+    missing,
+    ward: data.ward,
+    formVersion: form.version,
+    title: reportTitle(form, clean) ?? report.title ?? null,
+    photoPaths: photos.flatMap((p) => (p.path ? [p.path] : [])),
+    location: reportLocation(clean, photos) ?? report.location,
+    updatedAt: now(),
+    updatedBy: uid,
+    updatedByName: profile.name,
+    editCount: FieldValue.increment(1),
+  });
+  batch.set(ref.collection('edits').doc(data.clientId), { by: uid, byName: profile.name, at: now(), changed: JSON.parse(JSON.stringify(changed)) });
+  await batch.commit();
+  return { id: ref.id, missing, changed: Object.keys(changed).length };
 });

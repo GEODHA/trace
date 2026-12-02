@@ -75,9 +75,23 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    function traceHasProfile() {
+      return request.auth != null && exists(/databases/$(database)/documents/trace_profiles/$(request.auth.uid));
+    }
+
+    // Reports: admins see all; people see their own. Commercial survey entries are shared with
+    // every field user so they can be found, completed and corrected. Building surveys hold
+    // residents' phone numbers and stay private.
     match /trace_reports/{reportId} {
-      allow read: if traceCanViewAll() || (request.auth != null && resource.data.submittedBy == request.auth.uid);
+      allow read: if traceCanViewAll()
+        || (request.auth != null && resource.data.submittedBy == request.auth.uid)
+        || (resource.data.formId == 'commercial-generator' && traceHasProfile());
       allow write: if false;
+
+      match /edits/{editId} {
+        allow read: if traceCanViewAll();
+        allow write: if false;
+      }
     }
 
     match /{document=**} {

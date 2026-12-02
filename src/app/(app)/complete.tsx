@@ -1,0 +1,133 @@
+import { router } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { STREETS, formById, validateAnswers } from '@shared/forms';
+import { WARDS, type ReportDoc, type WardId } from '@shared/schemas';
+import { drafts } from '@/drafts';
+import { fmtDate, load, toast, useAuth, useLoad } from '@/lib';
+import { Wait } from '@/ui';
+
+const form = formById('commercial-generator')!;
+const label = (id: string) => (form.fields.find((f) => f.id === id) as { label?: string } | undefined)?.label ?? id;
+/** Short names for the "missing" chips. */
+const SHORT: Record<string, string> = {
+  shopPhoto: 'Photo',
+  location: 'Location',
+  street: 'Street',
+  kind: 'Type',
+  shopName: 'Name',
+  businessType: 'Business',
+  units: 'Flats',
+  composting: 'Composting',
+  wasteTypes: 'Waste types',
+  quantityPerDay: 'Quantity',
+  disposalMethod: 'Disposal',
+  vendorName: 'Vendor',
+  collectionFrequency: 'Frequency',
+  segregation: 'Segregation',
+};
+
+/** Survey entries in a ward, with the ones missing answers first; tap one to complete it. */
+export default function Complete() {
+  const { user, profile } = useAuth();
+  const [ward, setWard] = useState<WardId>(profile?.ward ?? 'gba-131');
+  const [onlyMissing, setOnlyMissing] = useState(true);
+  const [street, setStreet] = useState('');
+  const [search, setSearch] = useState('');
+  const q = useLoad(() => Promise.all([load.commercial(ward), drafts.mine(user!.uid)]), [ward]);
+
+  const rows = useMemo(() => {
+    if (!q.data) return [];
+    const order = STREETS[ward] ?? [];
+    const rank = (s: string) => (order.includes(s) ? order.indexOf(s) : order.length);
+    return q.data[0]
+      .map((r) => ({ ...r, missing: validateAnswers(form, r.answers).missing, street: String(r.answers.street ?? '') }))
+      .sort((a, b) => rank(a.street) - rank(b.street) || a.street.localeCompare(b.street) || (a.legacyId ?? a.id).localeCompare(b.legacyId ?? b.id));
+  }, [q.data, ward]);
+
+  if (!q.data) return <Wait error={q.error} />;
+  const editing = new Set(q.data[1].map((d) => d.reportId).filter(Boolean));
+  const incomplete = rows.filter((r) => r.missing.length);
+  const streets = [...new Set(rows.map((r) => r.street || 'Street not recorded'))];
+  const needle = search.trim().toLowerCase();
+  const shown = (onlyMissing ? incomplete : rows).filter(
+    (r) => (!street || (r.street || 'Street not recorded') === street) && (!needle || `${r.title ?? ''} ${r.answers.landmark ?? ''} ${r.legacyId ?? ''}`.toLowerCase().includes(needle)),
+  );
+
+  const open = async (r: ReportDoc) => {
+    try {
+      const d = await drafts.forReport(user!.uid, r);
+      router.push({ pathname: '/report/[id]', params: { id: d.id } });
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+
+  return (
+    <div className="narrow">
+      <h1>Complete data</h1>
+      <p className="muted">Shops and buildings surveyed earlier that are missing answers. Visit or call, then fill in what you learn.</p>
+
+      <div className="filters">
+        <select aria-label="Ward" value={ward} onChange={(e) => (setWard(e.target.value as WardId), setStreet(''))}>
+          {WARDS.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.label}
+            </option>
+          ))}
+        </select>
+        <div className="segmented" role="tablist">
+          <button role="tab" aria-selected={onlyMissing} className={onlyMissing ? 'on' : ''} onClick={() => setOnlyMissing(true)}>
+            Missing ({incomplete.length})
+          </button>
+          <button role="tab" aria-selected={!onlyMissing} className={!onlyMissing ? 'on' : ''} onClick={() => setOnlyMissing(false)}>
+            All ({rows.length})
+          </button>
+        </div>
+        <div className="row" style={{ gap: 8 }}>
+          <select aria-label="Street" value={street} onChange={(e) => setStreet(e.target.value)} style={{ flex: 1 }}>
+            <option value="">All streets</option>
+            {streets.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+          <input type="search" aria-label="Search" placeholder="Search name" value={search} onChange={(e) => setSearch(e.target.value)} style={{ flex: 1 }} />
+        </div>
+      </div>
+
+      {!rows.length ? (
+        <p className="muted">No survey entries for this ward yet.</p>
+      ) : !shown.length ? (
+        <p className="ok">{onlyMissing && !street && !needle ? 'Every entry in this ward is complete.' : 'Nothing matches.'}</p>
+      ) : (
+        <ul className="cards">
+          {shown.map((r) => (
+            <li key={r.id}>
+              <button className="entry" onClick={() => void open(r)}>
+                <span className="entry-top">
+                  <b>{r.title ?? 'No name'}</b>
+                  {Array.isArray(r.answers.wasteTypes) && r.answers.wasteTypes.includes('Wet / organic') ? <span className="chip wet-chip">Wet</span> : null}
+                  {editing.has(r.id) ? <span className="chip">Draft</span> : null}
+                </span>
+                <span className="muted small">
+                  {[r.street || 'Street not recorded', r.answers.landmark, r.legacyId, `${r.submittedByName}, ${fmtDate(r.date)}`].filter(Boolean).join(' · ')}
+                </span>
+                {r.missing.length ? (
+                  <span className="chips" title={r.missing.map(label).join(', ')}>
+                    {r.missing.slice(0, 4).map((m) => (
+                      <span key={m} className="chip warn-chip">
+                        {SHORT[m] ?? label(m)}
+                      </span>
+                    ))}
+                    {r.missing.length > 4 ? <span className="chip warn-chip">+{r.missing.length - 4}</span> : null}
+                  </span>
+                ) : (
+                  <span className="ok small">Complete</span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

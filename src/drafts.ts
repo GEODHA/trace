@@ -2,7 +2,7 @@
 // signal drops, the tab is closed or the phone restarts. A draft is deleted once it is submitted.
 import { ref, uploadBytes } from 'firebase/storage';
 import { formById, type Answers, type GeoFix, type PhotoAnswer } from '@shared/forms';
-import type { WardId } from '@shared/schemas';
+import type { ReportDoc, WardId } from '@shared/schemas';
 import { call, storage } from './lib';
 
 export interface DraftPhoto extends GeoFix {
@@ -23,6 +23,10 @@ export interface Draft {
   updatedAt: number;
   /** Why the last submit attempt failed, shown on the draft. */
   lastError?: string;
+  /** Set when this draft completes or corrects a submitted report instead of adding one. */
+  reportId?: string;
+  /** The report's name, for the drafts list. */
+  title?: string | null;
 }
 
 const DB = 'trace-drafts';
@@ -56,6 +60,14 @@ export const drafts = {
   put: (draft: Draft) => tx('readwrite', (s) => s.put({ ...draft, updatedAt: Date.now() })),
   remove: (id: string) => tx('readwrite', (s) => s.delete(id)),
   mine: async (uid: string) => (await tx<Draft[]>('readonly', (s) => s.index('uid').getAll(uid))).sort((a, b) => b.updatedAt - a.updatedAt),
+  /** A draft that edits a submitted report, reusing one already started on this phone. */
+  async forReport(uid: string, report: ReportDoc): Promise<Draft> {
+    const existing = (await drafts.mine(uid)).find((d) => d.reportId === report.id);
+    if (existing) return existing;
+    const draft: Draft = { ...drafts.create(uid, report.formId, report.ward), reportId: report.id, title: report.title, answers: structuredClone(report.answers) };
+    await drafts.put(draft);
+    return draft;
+  },
   create: (uid: string, formId: string, ward: WardId): Draft => ({
     id: crypto.randomUUID(),
     uid,
@@ -69,30 +81,37 @@ export const drafts = {
 
 export const isDraftPhoto = (v: unknown): v is DraftPhoto => !!v && typeof v === 'object' && (v as DraftPhoto).blob instanceof Blob;
 
-/** Uploads any photos not yet uploaded, submits the report and deletes the draft. */
+/** Uploads any photos not yet uploaded, submits (or updates) the report and deletes the draft. */
 export async function submitDraft(draft: Draft, onProgress: (text: string) => void) {
   const form = formById(draft.formId);
   if (!form) throw new Error('This form no longer exists.');
   const answers: Answers = { ...draft.answers };
   const photoFields = form.fields.filter((f) => f.type === 'photo');
-  const total = photoFields.reduce((n, f) => n + ((answers[f.id] as DraftPhoto[] | undefined)?.length ?? 0), 0);
+  // Photos already on the report (when updating) are kept as they are; new ones are uploaded.
+  const fresh = photoFields.flatMap((f) => ((answers[f.id] as unknown[] | undefined) ?? []).filter(isDraftPhoto).filter((p) => !p.path));
   let done = 0;
-  for (const field of photoFields) {
-    const list = (answers[field.id] as DraftPhoto[] | undefined) ?? [];
-    for (const photo of list) {
-      if (!photo.path) {
-        onProgress(`Uploading photo ${done + 1} of ${total}…`);
-        const path = `reports/${draft.uid}/${draft.id}/${photo.key}.jpg`;
-        await uploadBytes(ref(storage, path), photo.blob, { contentType: 'image/jpeg' });
-        photo.path = path;
-        await drafts.put({ ...draft, answers });
-      }
-      done += 1;
-    }
-    answers[field.id] = list.map(({ path, lat, lng, accuracyM, capturedAt }): PhotoAnswer => ({ path: path!, lat, lng, accuracyM, capturedAt }));
+  for (const photo of fresh) {
+    onProgress(`Uploading photo ${(done += 1)} of ${fresh.length}…`);
+    const path = `reports/${draft.uid}/${draft.id}/${photo.key}.jpg`;
+    await uploadBytes(ref(storage, path), photo.blob, { contentType: 'image/jpeg' });
+    photo.path = path;
+    await drafts.put({ ...draft, answers });
   }
-  onProgress('Submitting…');
-  const result = await call<{ id: string }>('SubmitReport', { formId: draft.formId, clientId: draft.id, ward: draft.ward, startedAt: draft.startedAt, answers });
+  for (const field of photoFields) {
+    const list = (answers[field.id] as PhotoAnswer[] | undefined) ?? [];
+    answers[field.id] = list.map(({ path, url, lat, lng, accuracyM, capturedAt }): PhotoAnswer => ({
+      ...(path ? { path } : {}),
+      ...(url ? { url } : {}),
+      lat,
+      lng,
+      accuracyM,
+      capturedAt,
+    }));
+  }
+  onProgress(draft.reportId ? 'Saving…' : 'Submitting…');
+  const result = draft.reportId
+    ? await call<{ id: string; missing: string[] }>('UpdateReport', { reportId: draft.reportId, clientId: draft.id, ward: draft.ward, answers })
+    : await call<{ id: string; missing?: string[] }>('SubmitReport', { formId: draft.formId, clientId: draft.id, ward: draft.ward, startedAt: draft.startedAt, answers });
   await drafts.remove(draft.id);
   return result;
 }

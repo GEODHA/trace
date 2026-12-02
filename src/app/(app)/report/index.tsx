@@ -1,14 +1,20 @@
 import { Link, router } from 'expo-router';
-import { FORMS, formById } from '@shared/forms';
+import { FORMS, formById, validateAnswers } from '@shared/forms';
 import { wardName } from '@shared/schemas';
 import { drafts } from '@/drafts';
 import { fmtDate, load, useAuth, useLoad } from '@/lib';
 import { Wait } from '@/ui';
 
+const commercial = formById('commercial-generator')!;
+
 export default function ReportHome() {
   const { user, profile } = useAuth();
   const mine = useLoad(() => drafts.mine(user!.uid), [user?.uid]);
   const sent = useLoad(load.myReports, []);
+  const todo = useLoad(
+    () => (profile ? load.commercial(profile.ward).then((all) => all.filter((r) => validateAnswers(commercial, r.answers).missing.length).length) : Promise.resolve(0)),
+    [profile?.ward],
+  );
 
   const start = async (formId: string) => {
     if (!profile) return router.push('/profile');
@@ -29,6 +35,14 @@ export default function ReportHome() {
         <p className="warn">
           <Link href="/profile">Set up your profile</Link> to submit reports.
         </p>
+      ) : null}
+
+      {todo.data ? (
+        <Link href="/complete" className="banner-link">
+          <b>{todo.data} survey entries in your ward are missing answers</b>
+          <br />
+          <span className="muted">Tap to complete them →</span>
+        </Link>
       ) : null}
 
       <div className="form-cards">
@@ -52,7 +66,7 @@ export default function ReportHome() {
             {mine.data.map((d) => (
               <li key={d.id}>
                 <Link href={{ pathname: '/report/[id]', params: { id: d.id } }}>
-                  <b>{formById(d.formId)?.title ?? d.formId}</b>
+                  <b>{d.reportId ? `Update: ${d.title ?? 'entry'}` : (formById(d.formId)?.title ?? d.formId)}</b>
                 </Link>{' '}
                 <span className="muted">
                   {wardName(d.ward)}, last edited {new Date(d.updatedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}

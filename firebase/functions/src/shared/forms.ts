@@ -10,9 +10,13 @@ export interface GeoFix {
   accuracyM: number | null;
 }
 
-/** A photo taken live in the app, stamped with where and when it was taken. */
+/**
+ * A photo taken live in the app, stamped with where and when it was taken (`path` in the trace
+ * bucket), or a photo imported from the earlier Google Form (`url`, a Google Drive link).
+ */
 export interface PhotoAnswer extends GeoFix {
-  path: string;
+  path?: string;
+  url?: string;
   capturedAt: number;
 }
 
@@ -25,6 +29,8 @@ interface Base {
   showIf?: { field: string; is: string | string[] };
   /** Required only when another field's answer is (one of) the given value(s). */
   requiredIf?: { field: string; is: string | string[] };
+  /** Required unless another field's answer is (one of) the given value(s). */
+  requiredUnless?: { field: string; is: string | string[] };
 }
 export type Field =
   | (Base & { type: 'text' | 'textarea' | 'phone' | 'date' | 'time'; placeholder?: string })
@@ -33,6 +39,8 @@ export type Field =
   | (Base & { type: 'multi'; options: string[]; other?: boolean })
   | (Base & { type: 'photo'; min?: number; max?: number })
   | (Base & { type: 'location' })
+  /** A street picked from the ward's list (STREETS), or typed when the ward has none or it is missing. */
+  | (Base & { type: 'street' })
   | { type: 'section'; id: string; label: string; help?: string; showIf?: Base['showIf'] };
 
 export interface FormDef {
@@ -41,63 +49,146 @@ export interface FormDef {
   title: string;
   description: string;
   fields: Field[];
+  /** Submitted reports can be completed and corrected later by any field user. */
+  editable?: boolean;
+  /** The field holding the name shown in lists of reports. */
+  titleField?: string;
 }
 
 export type Answers = Record<string, unknown>;
 
 
+/** Streets per ward, in the order they are walked. Wards without a list get a text box. */
+export const STREETS: Record<string, string[]> = {
+  'gba-131': [
+    'Harlur Main Road',
+    'Ambalipura',
+    'Sarjapur Road',
+    'Birla Circle / PNR Mall',
+    'Norbert Church Road',
+    'Bata Showroom Road',
+    'Green Villas Layout',
+    'Ayyappa Temple area',
+    'Classic Layout (SBI Bank Road)',
+    'Buvi Colony',
+    'Dinne Anjaneya Swamy Temple Road',
+    'Kasavanahalli Main Road',
+  ],
+};
+export const OTHER_STREET = 'Other street';
+
+/** Private vendors already known; anyone else is added with "Other". */
+export const KNOWN_VENDORS = ['Ambrish', 'Naveen', 'Viji'];
+export const DONT_KNOW = "Don't know";
+export const RESIDENTIAL = 'Apartment / PG / residential';
+const PRIVATE = 'Private vendor';
+
 export const FORMS: FormDef[] = [
   {
     id: 'commercial-generator',
-    version: 1,
+    version: 2,
     title: 'Commercial Waste Generator Survey',
-    description: 'Field survey to map commercial waste generators. One response per shop or establishment.',
+    description: 'One response per shop, establishment or apartment.',
+    editable: true,
+    titleField: 'shopName',
     fields: [
       {
         id: 'shopPhoto',
         type: 'photo',
         label: 'Photo of the shop front',
-        help: 'Make sure the photo clearly shows the shop front and signboard. Location and time are stamped on it automatically.',
+        help: 'Show the shop front and signboard clearly. Location and time are stamped on it.',
         required: true,
         min: 1,
-        max: 1,
+        max: 2,
       },
-      { id: 'landmark', type: 'text', label: 'Location - Nearest landmark / street name', required: true },
-      { id: 'shopName', type: 'text', label: 'Name of the shop / establishment' },
+      { id: 'location', type: 'location', label: 'Location', help: 'Taken from your phone. Stand at the entrance.', required: true },
+      { id: 'street', type: 'street', label: 'Street', required: true },
+      { id: 'landmark', type: 'text', label: 'Nearest landmark', placeholder: 'Opp. Aradhana Hotel' },
+      { id: 'kind', type: 'choice', label: 'What is it?', required: true, options: ['Shop / commercial', RESIDENTIAL] },
+      { id: 'shopName', type: 'text', label: 'Name on the signboard', requiredUnless: { field: 'noSignboard', is: 'No signboard' } },
+      { id: 'noSignboard', type: 'multi', label: 'No name?', options: ['No signboard'] },
       {
         id: 'businessType',
-        type: 'choice',
+        type: 'select',
         label: 'Type of business',
+        required: true,
+        showIf: { field: 'kind', is: 'Shop / commercial' },
         options: [
           'Grocery / Kirana',
           'Restaurant / Hotel',
           'Bakery / Sweet shop',
-          'Salon / Beauty parlour',
-          'Medical store / Pharmacy',
-          'Clinic / Hospital',
-          'Fruit and vegetable vendor',
           'Meat / Fish shop',
+          'Fruit and vegetable vendor',
+          'Bar',
+          'Salon / Beauty parlour',
+          'Clinic / Hospital',
+          'Medical store / Pharmacy',
           'Office',
+          'Clothing / Textiles',
+          'Mobile shop',
+          'Stationery shop',
+          'Garage / Bike service',
+          'Laundry',
+          'Liquor store',
+          'Hardware / Electricals',
         ],
         other: true,
       },
+      { id: 'units', type: 'number', label: 'Number of flats / rooms', required: true, min: 1, max: 5000, showIf: { field: 'kind', is: RESIDENTIAL } },
+      { id: 'occupancy', type: 'choice', label: 'How full is it?', options: ['Mostly occupied', 'About half', 'Mostly vacant', DONT_KNOW], showIf: { field: 'kind', is: RESIDENTIAL } },
+      { id: 'composting', type: 'choice', label: 'Do they compost on site?', required: true, options: ['Yes', 'No', DONT_KNOW], showIf: { field: 'kind', is: RESIDENTIAL } },
       {
         id: 'wasteTypes',
         type: 'multi',
         label: 'Types of waste generated',
-        options: ['Wet / organic', 'Dry', 'Recyclable (paper, plastic, cardboard, metal, glass)', 'Sanitary', 'Hazardous / biomedical', 'E-waste', 'Other'],
+        required: true,
+        options: ['Wet / organic', 'Dry', 'Recyclable (paper, plastic, cardboard, metal, glass)', 'Sanitary', 'Hazardous / biomedical', 'E-waste'],
+        other: true,
       },
       {
         id: 'quantityPerDay',
         type: 'choice',
-        label: 'Approximate quantity of waste generated per day',
-        options: ['Less than 2 kg', '2 to 5 kg', '5 to 10 kg', '10 to 25 kg', '25 to 50 kg', 'More than 50 kg'],
+        label: 'Waste per day (approx.)',
+        help: 'If they do not know kg: a full 10-litre bucket is about 5 kg, a big black bag about 10 kg.',
+        required: true,
+        options: ['Less than 2 kg', '2 to 5 kg', '5 to 10 kg', '10 to 25 kg', '25 to 50 kg', '50 to 100 kg', 'More than 100 kg', DONT_KNOW],
       },
-      { id: 'disposalMethod', type: 'choice', label: 'Current waste disposal method', required: true, options: ['GBA collection', 'Private vendor', 'Self-disposal', 'Other'] },
-      { id: 'vendorName', type: 'text', label: 'Garbage vendor name', showIf: { field: 'disposalMethod', is: 'Private vendor' } },
-      { id: 'vendorPhone', type: 'phone', label: 'Garbage vendor contact number', showIf: { field: 'disposalMethod', is: 'Private vendor' } },
-      { id: 'collectionFrequency', type: 'choice', label: 'Frequency of waste collection', options: ['Daily', 'Alternate days', 'Twice a week', 'Weekly', 'Irregular'] },
-      { id: 'segregation', type: 'choice', label: 'Waste segregation practice', options: ['Fully segregated', 'Partially segregated', 'Mixed waste'] },
+      {
+        id: 'disposalMethod',
+        type: 'choice',
+        label: 'Who takes the waste?',
+        required: true,
+        options: [
+          'GBA collection',
+          PRIVATE,
+          'Kabadiwala / waste picker',
+          'Composting on site',
+          'Mixed with residential bins',
+          'Burning',
+          'Dumping on road / vacant plot',
+          "Don't know / owner not present",
+        ],
+        other: true,
+      },
+      { id: 'vendorName', type: 'select', label: 'Vendor name', required: true, options: [...KNOWN_VENDORS, DONT_KNOW], other: true, showIf: { field: 'disposalMethod', is: PRIVATE } },
+      { id: 'vendorPhone', type: 'phone', label: 'Vendor phone', showIf: { field: 'disposalMethod', is: PRIVATE } },
+      { id: 'vendorFee', type: 'number', label: 'Monthly fee paid to the vendor', unit: '₹ / month', min: 0, max: 1_000_000, showIf: { field: 'disposalMethod', is: PRIVATE } },
+      {
+        id: 'collectionFrequency',
+        type: 'choice',
+        label: 'How often is it collected?',
+        required: true,
+        options: ['Daily', 'Alternate days', 'Twice a week', 'Weekly', 'Irregular', 'Not collected', DONT_KNOW],
+      },
+      { id: 'segregation', type: 'choice', label: 'Is the waste segregated?', required: true, options: ['Fully segregated', 'Partially segregated', 'Mixed waste', DONT_KNOW] },
+      {
+        id: 'biomedicalCollector',
+        type: 'text',
+        label: 'Who collects sanitary / biomedical waste?',
+        placeholder: 'Authorised collector name, or none',
+        showIf: { field: 'wasteTypes', is: ['Sanitary', 'Hazardous / biomedical'] },
+      },
+      { id: 'ownerPhone', type: 'phone', label: 'Owner / manager phone (only with their consent)' },
       { id: 'remarks', type: 'textarea', label: 'Remarks' },
     ],
   },
@@ -141,7 +232,8 @@ const matches = (cond: { field: string; is: string | string[] }, answers: Answer
 
 /** Whether a (visible) field must be answered, given the answers so far. */
 export const isRequired = (field: Field, answers: Answers) =>
-  field.type !== 'section' && (!!field.required || (!!field.requiredIf && matches(field.requiredIf, answers)));
+  field.type !== 'section' &&
+  (!!field.required || (!!field.requiredIf && matches(field.requiredIf, answers)) || (!!field.requiredUnless && !matches(field.requiredUnless, answers)));
 
 const isFix = (v: unknown): v is GeoFix => {
   const p = v as GeoFix;
@@ -150,12 +242,13 @@ const isFix = (v: unknown): v is GeoFix => {
 const blank = (v: unknown) => v == null || v === '' || (Array.isArray(v) && v.length === 0);
 
 /**
- * Checks answers against a form. Returns an error per field id, and the answers to keep
- * (visible fields only, trimmed). Photos are checked for count and location here; the server
- * also checks their storage paths.
+ * Checks answers against a form. Returns an error per field id, the ids of required questions
+ * left blank (`missing`, a subset of `errors`), and the answers to keep (visible fields only,
+ * trimmed). Photos are checked for count and location here; the server also checks where they are.
  */
 export function validateAnswers(form: FormDef, answers: Answers) {
   const errors: Record<string, string> = {};
+  const missing: string[] = [];
   const clean: Answers = {};
   for (const field of form.fields) {
     if (field.type === 'section' || !isVisible(field, answers, form)) continue;
@@ -163,13 +256,17 @@ export function validateAnswers(form: FormDef, answers: Answers) {
     const otherText = typeof answers[`${field.id}__other`] === 'string' ? (answers[`${field.id}__other`] as string).trim().slice(0, 200) : '';
     if (typeof value === 'string') value = value.trim();
     if (blank(value)) {
-      if (isRequired(field, answers)) errors[field.id] = field.type === 'photo' ? 'Take at least one photo' : 'This is required';
+      if (isRequired(field, answers)) {
+        errors[field.id] = field.type === 'photo' ? 'Take at least one photo' : field.type === 'location' ? 'Capture the location' : 'This is required';
+        missing.push(field.id);
+      }
       continue;
     }
     const fail = (message: string) => void (errors[field.id] = message);
     switch (field.type) {
       case 'text':
       case 'textarea':
+      case 'street':
         if (typeof value !== 'string') fail('Enter text');
         else if (value.length > (field.type === 'text' ? 300 : 3000)) fail('Too long');
         else clean[field.id] = value;
@@ -216,7 +313,12 @@ export function validateAnswers(form: FormDef, answers: Answers) {
         if (field.min && list.length < field.min) fail(`Take at least ${field.min} photo${field.min === 1 ? '' : 's'}`);
         else if (list.length > (field.max ?? 10)) fail(`At most ${field.max ?? 10} photos`);
         else if (list.some((p) => !isFix(p))) fail('Every photo needs a location. Retake it with location turned on.');
-        else clean[field.id] = list;
+        else
+          clean[field.id] = list.map((p: PhotoAnswer & { blob?: unknown; key?: string }) => {
+            const { lat, lng, accuracyM, capturedAt, path, url } = p;
+            // Keep draft-only properties (the photo itself) on the client; the server gets only these.
+            return { ...p, lat, lng, accuracyM: accuracyM ?? null, capturedAt: Number(capturedAt) || 0, ...(path ? { path } : {}), ...(url ? { url } : {}) };
+          });
         break;
       }
       case 'location':
@@ -225,7 +327,20 @@ export function validateAnswers(form: FormDef, answers: Answers) {
         break;
     }
   }
-  return { errors, clean };
+  return { errors, missing, clean };
+}
+
+/** Labels of the required questions a report still has no answer for. */
+export const missingLabels = (form: FormDef, missing: string[]) =>
+  missing.map((id) => (form.fields.find((f) => f.id === id) as { label?: string } | undefined)?.label ?? id);
+
+/** Metres between two points (haversine). */
+export function distanceM(a: GeoFix, b: GeoFix) {
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
 }
 
 /** A readable one-line value for tables and CSV. */

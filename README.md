@@ -12,7 +12,17 @@ It is a web app built with Expo (React Native Web), backed by Firebase (Auth, Fi
 | **Supervisor**  | For each assigned route, enter wet, dry and reject waste (kg, default 0) with a comment, for today and up to 2 days back; add blackspots with a geotagged photo, an optional quantity and a comment; record household visits             |
 | **Viewer**      | See the dashboard and export CSVs; change nothing                                                                                                                                                                                        |
 
-**Field reporting (pilot).** Anyone who signs in sets up a short profile (name, ward, organization, and role: Supervisor, Link worker / Community mobiliser, or Admin) and can submit reports at once. Choosing Admin asks for data access, which a super admin approves under Setup, Access; approved admins get the Viewer role and see Field data, with ward totals, a map, each report with its photos, and CSV exports. The forms (Commercial Waste Generator Survey and Survey of Building Owners) are defined as data in `firebase/functions/src/shared/forms.ts`, which the app renders and the `traceSubmitReport` function validates. Photos are taken in an in-app camera, so they cannot come from the gallery, and are stamped with the GPS fix and time. Reports in progress are saved as drafts on the phone (IndexedDB, photos included) after every change, survive a lost signal or a closed tab, and resubmitting a draft never saves it twice. The pilot wards are listed in `WARDS` in `shared/schemas.ts`. Signed-out visitors see a read-only preview of the forms.
+**Field reporting (pilot).** Anyone who signs in sets up a short profile (name, ward, organization, and role: Supervisor, Link worker / Community mobiliser, or Admin) and can submit reports at once. Choosing Admin asks for data access, which a super admin approves under Setup, Access; approved admins get the Viewer role and see Field data, with ward totals, a map, each report with its photos, and CSV exports. The forms (Commercial Waste Generator Survey and Survey of Building Owners) are defined as data in `firebase/functions/src/shared/forms.ts`, which the app renders and the `traceSubmitReport` function validates. Photos are taken in an in-app camera, so they cannot come from the gallery, and are stamped with the GPS fix and time. Reports in progress are saved as drafts on the phone (IndexedDB, photos included) after every change, survive a lost signal or a closed tab, and resubmitting a draft never saves it twice. The pilot wards are listed in `WARDS` in `shared/schemas.ts`. Signed-out visitors see a read-only preview of the forms. On phones the app uses a bottom tab bar.
+
+**Completing survey data.** Commercial survey entries are shared with every field user (building surveys, which hold residents' numbers, are not). The Complete tab lists a ward's entries with the required answers they still lack, filterable by street and searchable by name; tapping one opens it as a draft to fill in after a visit or call. An update may leave questions blank (the owner may be away) and every change is kept in the entry's `edits` history. A new survey warns when an entry already exists within 50 m and offers to update it instead. The form follows the Kasavanahalli survey review: location from the phone, street from the ward's list, required collection questions with "Don't know", separate paths for shops and apartments (flats, composting), private-vendor details only for private vendors, and quantity bands up to over 100 kg.
+
+**Importing the Google Form responses.** The cleaned Kasavanahalli workbook (sheet "Clean Data") is imported as commercial survey entries with their old IDs (`gform_KWG-001`…), supervisor names and Google Drive photo links; approximate locations count as missing so they are re-taken on the next visit. The workbook holds personal data, so keep it out of the repository:
+```bash
+npm run functions:build
+node scripts/import-commercial.mjs path/to/Kasavanahalli_Waste_Generators_Geocoded_v4.xlsx --dry-run
+node scripts/import-commercial.mjs path/to/Kasavanahalli_Waste_Generators_Geocoded_v4.xlsx
+```
+Running it again skips entries already imported, so edits made in the app are kept (`--force` overwrites them).
 
 **Household survey.** BBMP code with marking number, status (Available, Locked, Vacant), link worker, auto number, building owner and citizen names and mobiles, and site address. GPS is captured automatically and the street is filled in from it. Owner and citizen details are required only for an Available house. A BBMP code recorded before updates that household and keeps a visit history; blank answers on a revisit keep earlier ones.
 
@@ -61,6 +71,7 @@ firebase/functions/src/     Cloud Functions (index.ts) and shared/schemas.ts, us
 firebase/*.rules            Firestore and Storage security rules
 functions/api/              Cloudflare Pages Function for reverse geocoding
 scripts/bootstrap.mjs       Create the first super admin and seed vehicles and generator types
+scripts/import-commercial.mjs  Import the Google Form survey responses
 scripts/smoke-test.mjs      End-to-end checks of roles, rules and functions against the emulators
 ```
 
@@ -76,7 +87,7 @@ npm start               # terminal 2, opens http://localhost:8081
 FIRESTORE_EMULATOR_HOST=localhost:8080 FIREBASE_AUTH_EMULATOR_HOST=localhost:9099 node scripts/bootstrap.mjs you@example.com "Your Name"
 ```
 
-Create the user in the Emulator UI (http://localhost:4000) before bootstrapping. `npm run typecheck`, `npm run build` and `npm run test:e2e` (with the emulators running) are the checks.
+Create the user in the Emulator UI (http://localhost:4000) before bootstrapping. `npm run typecheck`, `npm run build` and `npm run test:e2e` (with the emulators running) are the checks; set `IMPORT_XLSX=<workbook>` to include the import.
 
 ## Deploying your own
 

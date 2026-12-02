@@ -1,9 +1,31 @@
 // Renders a form definition. The same component fills a draft and shows the signed-out preview.
 import { useEffect, useRef, useState } from 'react';
-import { OTHER, isRequired, isVisible, type Answers, type Field, type FormDef, type GeoFix } from '@shared/forms';
+import { OTHER, OTHER_STREET, STREETS, isRequired, isVisible, type Answers, type Field, type FormDef, type GeoFix, type PhotoAnswer } from '@shared/forms';
 import { Camera } from './camera';
 import { isDraftPhoto, type DraftPhoto } from './drafts';
 import { getFix, mapLink } from './lib';
+import { Photo } from './ui';
+
+/** A photo already saved on a report: in the trace bucket, or a Google Drive link from the old form. */
+function SavedThumb({ photo, onRemove }: { photo: PhotoAnswer; onRemove?: () => void }) {
+  return (
+    <figure className="thumb">
+      {photo.path ? (
+        <Photo path={photo.path} />
+      ) : (
+        <a className="thumb-link" href={photo.url} target="_blank" rel="noopener noreferrer">
+          Old photo ↗
+        </a>
+      )}
+      <figcaption className="muted">{new Date(photo.capturedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</figcaption>
+      {onRemove ? (
+        <button type="button" className="thumb-x" aria-label="Remove photo" onClick={() => window.confirm('Remove this photo?') && onRemove()}>
+          ×
+        </button>
+      ) : null}
+    </figure>
+  );
+}
 
 function Thumb({ photo, onRemove }: { photo: DraftPhoto; onRemove?: () => void }) {
   const [url, setUrl] = useState('');
@@ -28,17 +50,19 @@ function Thumb({ photo, onRemove }: { photo: DraftPhoto; onRemove?: () => void }
   );
 }
 
-function PhotoField({ field, value, set, disabled }: { field: Extract<Field, { type: 'photo' }>; value: unknown; set: (v: DraftPhoto[]) => void; disabled?: boolean }) {
+type AnyPhoto = DraftPhoto | PhotoAnswer;
+const photoKey = (p: AnyPhoto) => (isDraftPhoto(p) ? p.key : (p.path ?? p.url ?? ''));
+
+function PhotoField({ field, value, set, disabled }: { field: Extract<Field, { type: 'photo' }>; value: unknown; set: (v: AnyPhoto[]) => void; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
-  const photos = (Array.isArray(value) ? value : []).filter(isDraftPhoto);
+  const photos = (Array.isArray(value) ? value : []) as AnyPhoto[];
   const max = field.max ?? 10;
+  const remove = (p: AnyPhoto) => (disabled ? undefined : () => set(photos.filter((x) => photoKey(x) !== photoKey(p))));
   return (
     <>
       {photos.length ? (
         <div className="thumbs">
-          {photos.map((p) => (
-            <Thumb key={p.key} photo={p} onRemove={disabled ? undefined : () => set(photos.filter((x) => x.key !== p.key))} />
-          ))}
+          {photos.map((p) => (isDraftPhoto(p) ? <Thumb key={p.key} photo={p} onRemove={remove(p)} /> : <SavedThumb key={photoKey(p)} photo={p} onRemove={remove(p)} />))}
         </div>
       ) : null}
       {photos.length < max ? (
@@ -59,7 +83,7 @@ function PhotoField({ field, value, set, disabled }: { field: Extract<Field, { t
   );
 }
 
-function LocationField({ value, set, disabled }: { value: unknown; set: (v: GeoFix) => void; disabled?: boolean }) {
+function LocationField({ value, set, disabled, auto }: { value: unknown; set: (v: GeoFix) => void; disabled?: boolean; auto?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const fix = value as GeoFix | undefined;
@@ -77,7 +101,7 @@ function LocationField({ value, set, disabled }: { value: unknown; set: (v: GeoF
   // Capture once when a new report opens, so the supervisor does not have to remember to.
   const tried = useRef(false);
   useEffect(() => {
-    if (!disabled && !fix && !tried.current) {
+    if (auto && !disabled && !fix && !tried.current) {
       tried.current = true;
       void locate();
     }
@@ -92,7 +116,7 @@ function LocationField({ value, set, disabled }: { value: unknown; set: (v: GeoF
           </a>{' '}
         </>
       ) : (
-        error || 'Not captured yet. '
+        error || (auto ? 'Not captured yet. ' : 'Capture it only when you are standing at the place. ')
       )}
       <button
         type="button"
@@ -105,7 +129,42 @@ function LocationField({ value, set, disabled }: { value: unknown; set: (v: GeoF
   );
 }
 
-function Input({ field, answers, set, disabled }: { field: Exclude<Field, { type: 'section' }>; answers: Answers; set: (id: string, v: unknown) => void; disabled?: boolean }) {
+/** The ward's streets as a list, with "Other street" to type one; a text box when the ward has no list. */
+function StreetField({ value, ward, set, disabled }: { value: string; ward?: string; set: (v: string) => void; disabled?: boolean }) {
+  const streets = (ward && STREETS[ward]) || [];
+  const [typing, setTyping] = useState(!!value && !streets.includes(value));
+  if (!streets.length) return <input disabled={disabled} placeholder="Street or area" value={value} onChange={(e) => set(e.target.value)} />;
+  return (
+    <>
+      <select
+        disabled={disabled}
+        value={typing ? OTHER_STREET : value}
+        onChange={(e) => {
+          const other = e.target.value === OTHER_STREET;
+          setTyping(other);
+          set(other ? '' : e.target.value);
+        }}
+      >
+        <option value="">Choose the street</option>
+        {[...streets, OTHER_STREET].map((s) => (
+          <option key={s}>{s}</option>
+        ))}
+      </select>
+      {typing ? <input disabled={disabled} placeholder="Type the street name" value={value} onChange={(e) => set(e.target.value)} /> : null}
+    </>
+  );
+}
+
+interface InputProps {
+  field: Exclude<Field, { type: 'section' }>;
+  answers: Answers;
+  set: (id: string, v: unknown) => void;
+  disabled?: boolean;
+  ward?: string;
+  autoLocate?: boolean;
+}
+
+function Input({ field, answers, set, disabled, ward, autoLocate }: InputProps) {
   const value = answers[field.id];
   const str = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
   const otherKey = `${field.id}__other`;
@@ -137,13 +196,18 @@ function Input({ field, answers, set, disabled }: { field: Exclude<Field, { type
       );
     case 'select':
       return (
-        <select disabled={disabled} value={str} onChange={(e) => set(field.id, e.target.value)}>
-          <option value="">Choose</option>
-          {(field.other ? [...field.options, OTHER] : field.options).map((o) => (
-            <option key={o}>{o}</option>
-          ))}
-        </select>
+        <>
+          <select disabled={disabled} value={str} onChange={(e) => set(field.id, e.target.value)}>
+            <option value="">Choose</option>
+            {(field.other ? [...field.options, OTHER] : field.options).map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </select>
+          {value === OTHER ? otherBox : null}
+        </>
       );
+    case 'street':
+      return <StreetField value={str} ward={ward} disabled={disabled} set={(v) => set(field.id, v)} />;
     case 'choice': {
       const options = field.other ? [...field.options, OTHER] : field.options;
       return (
@@ -181,7 +245,7 @@ function Input({ field, answers, set, disabled }: { field: Exclude<Field, { type
     case 'photo':
       return <PhotoField field={field} value={value} disabled={disabled} set={(v) => set(field.id, v)} />;
     case 'location':
-      return <LocationField value={value} disabled={disabled} set={(v) => set(field.id, v)} />;
+      return <LocationField value={value} disabled={disabled} auto={autoLocate} set={(v) => set(field.id, v)} />;
   }
 }
 
@@ -190,13 +254,21 @@ export function FormFields({
   answers,
   set = () => {},
   errors = {},
+  missing = [],
   disabled,
+  ward,
+  autoLocate = true,
 }: {
   form: FormDef;
   answers: Answers;
   set?: (id: string, value: unknown) => void;
   errors?: Record<string, string>;
+  /** Questions to flag as still unanswered on a saved report. */
+  missing?: string[];
   disabled?: boolean;
+  ward?: string;
+  /** Capture the location as soon as the form opens (new reports; not when correcting from afar). */
+  autoLocate?: boolean;
 }) {
   return (
     <div className="fields">
@@ -209,13 +281,14 @@ export function FormFields({
               {f.help ? <p className="muted">{f.help}</p> : null}
             </div>
           ) : (
-            <div key={f.id} className={`field${errors[f.id] ? ' has-error' : ''}`} id={`field-${f.id}`}>
+            <div key={f.id} className={`field${errors[f.id] ? ' has-error' : ''}${missing.includes(f.id) ? ' is-missing' : ''}`} id={`field-${f.id}`}>
               <div className="field-label">
                 {f.label}
                 {isRequired(f, answers) ? <span className="req"> *</span> : null}
+                {missing.includes(f.id) ? <span className="chip warn-chip">Missing</span> : null}
               </div>
               {f.help ? <small className="muted">{f.help}</small> : null}
-              <Input field={f} answers={answers} set={set} disabled={disabled} />
+              <Input field={f} answers={answers} set={set} disabled={disabled} ward={ward} autoLocate={autoLocate} />
               {errors[f.id] ? <small className="error">{errors[f.id]}</small> : null}
             </div>
           ),
