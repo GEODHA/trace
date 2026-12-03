@@ -17,7 +17,8 @@ const NAV: [string, IconName, string, (a: Access) => boolean][] = [
   ['/submissions', 'data', 'Field data', roles('viewer', 'super_admin')],
   ['/entry', 'truck', 'Daily entry', roles('supervisor', 'super_admin')],
   ['/households', 'home', 'Households', roles('supervisor', 'super_admin')],
-  ['/dashboard', 'chart', 'Dashboard', roles('viewer', 'super_admin')],
+  // Super admins only until the dashboard is built out; add 'viewer' back to show it to admins too.
+  ['/dashboard', 'chart', 'Dashboard', roles('super_admin')],
   ['/setup', 'setup', 'Setup', roles('super_admin')],
   ['/profile', 'user', 'Profile', everyone],
 ];

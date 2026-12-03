@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { NA, OTHER, PRIVATE, STREETS, formById, validateAnswers } from '@shared/forms';
 import { WARDS, type ReportDoc, type WardId } from '@shared/schemas';
 import { drafts } from '@/drafts';
@@ -41,15 +41,53 @@ function matchesCollector(r: ReportDoc, value: string) {
   return type === value;
 }
 
+type Filters = { ward: WardId; onlyMissing: boolean; street: string; search: string; collector: string; showMap: boolean };
+
+/** Filters kept for this browser tab, per person, so they survive opening an entry and coming back. Cleared when the tab closes. */
+function useSavedFilters(uid: string, initial: Filters) {
+  const key = `trace.complete.${uid}`;
+  const [filters, setFilters] = useState<Filters>(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null') as Partial<Filters> | null;
+      if (!saved) return initial;
+      const merged = { ...initial, ...saved };
+      // A ward that no longer exists falls back to the person's own.
+      return WARDS.some((w) => w.id === merged.ward) ? merged : { ...merged, ward: initial.ward, street: '' };
+    } catch {
+      return initial;
+    }
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(key, JSON.stringify(filters));
+    } catch {
+      // Storage can be unavailable (e.g. private mode limits); the filters then last only while the page is open.
+    }
+  }, [key, filters]);
+  const set =
+    <K extends keyof Filters>(k: K) =>
+    (v: Filters[K]) =>
+      setFilters((f) => ({ ...f, [k]: v }));
+  return [filters, set] as const;
+}
+
 /** Survey entries in a ward, with the ones missing answers first; tap one to complete it. */
 export default function Complete() {
   const { user, profile } = useAuth();
-  const [ward, setWard] = useState<WardId>(profile?.ward ?? 'gba-131');
-  const [onlyMissing, setOnlyMissing] = useState(true);
-  const [street, setStreet] = useState('');
-  const [search, setSearch] = useState('');
-  const [collector, setCollector] = useState('');
-  const [showMap, setShowMap] = useState(false);
+  const [{ ward, onlyMissing, street, search, collector, showMap }, set] = useSavedFilters(user!.uid, {
+    ward: profile?.ward ?? 'gba-131',
+    onlyMissing: true,
+    street: '',
+    search: '',
+    collector: '',
+    showMap: false,
+  });
+  const setWard = set('ward');
+  const setOnlyMissing = set('onlyMissing');
+  const setStreet = set('street');
+  const setSearch = set('search');
+  const setCollector = set('collector');
+  const setShowMap = set('showMap');
   const q = useLoad(() => Promise.all([load.commercial(ward), drafts.mine(user!.uid)]), [ward]);
 
   const rows = useMemo(() => {
@@ -127,7 +165,7 @@ export default function Complete() {
         </select>
       </div>
 
-      <details className="map-toggle" onToggle={(e) => setShowMap(e.currentTarget.open)}>
+      <details className="map-toggle" open={showMap} onToggle={(e) => setShowMap(e.currentTarget.open)}>
         <summary>Show on the ward map</summary>
         {/* Leaflet needs a visible container, so the map mounts only once this is opened. */}
         {showMap ? (

@@ -275,6 +275,9 @@ tfoot td { font-weight: 700; border-bottom: 0; border-top: var(--border) solid v
 .map { height: 420px; border-radius: var(--r-md); border: var(--border) solid var(--ink); z-index: 0; background: var(--surface-alt); }
 @media (max-width: 720px) { .map { height: 320px; } }
 .dot { display: inline-block; width: 12px; height: 12px; border-radius: 6px; border: var(--border) solid var(--ink); margin-right: 6px; vertical-align: -1px; }
+.map-legend { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); margin-bottom: var(--s-3); font-size: 14px; }
+.map-preview { margin: var(--s-3) 0 0; }
+.map-preview-head { justify-content: space-between; align-items: flex-start; flex-wrap: nowrap; }
 .leaflet-container { font: inherit; }
 .leaflet-popup-content-wrapper { background: var(--surface); color: var(--ink); border: var(--border) solid var(--ink); border-radius: var(--r-sm); box-shadow: var(--shadow-sm); }
 .leaflet-popup-tip { background: var(--surface); border: var(--border) solid var(--ink); box-shadow: none; }

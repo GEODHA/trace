@@ -106,6 +106,8 @@ export const Icon = ({ name, size = 22 }: { name: IconName; size?: number }) => 
 
 /** Marker and outline colours must be literal values because Leaflet draws SVG attributes. Keep them in step with DESIGN.md. */
 export const MAP_COLORS = { blackspot: '#C93333', available: '#16864F', locked: '#C27C0E', vacant: '#788577' };
+/** One marker colour per form on Field data, matching the form cards on the home page (green first, blue second). */
+export const FORM_COLORS: Record<string, string> = { 'commercial-generator': '#16864F', 'building-owner': '#2863A7' };
 const MAP_INK = '#18231C';
 const WARD_LINE = '#116D41';
 
@@ -127,6 +129,7 @@ export interface MapPoint {
  * OpenStreetMap with coloured circle markers and pilot-ward outlines, centred on Bengaluru until
  * there is something to show. `focus` picks one ward to emphasise and zoom to. With `onPick`, a
  * point's popup has a button (`pickLabel`) that hands its `id` back, e.g. to open that entry.
+ * With `onSelect`, clicking a point that has an `id` hands it back at once, e.g. to preview it below the map.
  */
 export function MapView({
   points,
@@ -134,16 +137,20 @@ export function MapView({
   focus,
   onPick,
   pickLabel = 'Open',
+  onSelect,
 }: {
   points: MapPoint[];
   wards?: readonly string[];
   focus?: string | null;
   onPick?: (id: string) => void;
   pickLabel?: string;
+  onSelect?: (id: string) => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const pick = useRef(onPick);
   pick.current = onPick;
+  const select = useRef(onSelect);
+  select.current = onSelect;
   const map = useRef<{ map: L.Map; outlines: L.LayerGroup; markers: L.LayerGroup }>(null);
   const wardKey = wards.join(',');
   // Callers rebuild `points` on every render; redraw (and re-zoom) only when the points really change.
@@ -194,9 +201,11 @@ export function MapView({
         box.append(button);
       }
       // Pickable points are a little bigger, so they are easy to tap.
-      L.circleMarker([p.lat, p.lng], { radius: pickable ? 9 : 7, color: MAP_INK, weight: 2, fillColor: p.color, fillOpacity: 1 })
+      const selectable = !!p.id && !!select.current;
+      const marker = L.circleMarker([p.lat, p.lng], { radius: pickable || selectable ? 9 : 7, color: MAP_INK, weight: 2, fillColor: p.color, fillOpacity: 1 })
         .bindPopup(box)
         .addTo(markers);
+      if (selectable) marker.on('click', () => select.current?.(p.id!));
     }
     // Zoom to the points, and to the emphasised ward(s) when one is chosen or there are no points.
     let bounds = points.length ? L.latLngBounds(points.map((p) => [p.lat, p.lng])) : null;
