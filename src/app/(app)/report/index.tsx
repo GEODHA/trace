@@ -1,10 +1,10 @@
-import { Link, router } from 'expo-router';
+import { Link } from 'expo-router';
 import { FORMS, formById, validateAnswers } from '@shared/forms';
 import { wardName } from '@shared/schemas';
 import { drafts } from '@/drafts';
-import { fmtDate, lastVehicle, load, useAuth, useLoad } from '@/lib';
+import { fmtDate, load, useAuth, useLoad } from '@/lib';
 import { AccessNotes } from '@/profile';
-import { Wait } from '@/ui';
+import { Icon, Wait } from '@/ui';
 
 const commercial = formById('commercial-generator')!;
 
@@ -21,17 +21,6 @@ export default function ReportHome() {
     [profile?.ward, canComplete],
   );
 
-  const start = async (formId: string) => {
-    if (!profile) return router.push('/profile');
-    const draft = drafts.create(user!.uid, formId, profile.ward);
-    // A link worker filling the building survey is the link worker on it.
-    if (formId === 'building-owner' && profile.role === 'link_worker') draft.answers.linkWorker = profile.name;
-    // Crews use the same vehicle every day.
-    if (formId === 'waste-violation' && lastVehicle.get()) draft.answers.vehicleNumber = lastVehicle.get();
-    await drafts.put(draft);
-    router.push({ pathname: '/report/[id]', params: { id: draft.id } });
-  };
-
   return (
     <>
       <h1>Report</h1>
@@ -45,20 +34,27 @@ export default function ReportHome() {
       {todo.data ? (
         <Link href="/complete" className="banner-link">
           <b>{todo.data} survey entries in your ward are missing answers</b>
-          <br />
           <span className="muted">Tap to complete them →</span>
         </Link>
       ) : null}
 
-      <div className="form-cards">
+      <ul className="link-list">
         {FORMS.map((f) => (
-          <button key={f.id} className="form-card" onClick={() => void start(f.id)}>
-            <b>{f.title}</b>
-            <span className="muted">{f.description}</span>
-            <span className="ok">Start new →</span>
-          </button>
+          <li key={f.id}>
+            {/* The same focused page as the shared link; it reopens an unfinished draft. */}
+            <Link href={`/f/${f.slug}`}>
+              <span className="link-list-icon">
+                <Icon name={f.id === 'building-owner' ? 'home' : 'report'} />
+              </span>
+              <span>
+                <b>{f.title}</b>
+                <span className="muted small">{f.description}</span>
+              </span>
+              <Icon name="arrow" size={18} />
+            </Link>
+          </li>
         ))}
-      </div>
+      </ul>
 
       <section>
         <h2>Drafts on this phone</h2>

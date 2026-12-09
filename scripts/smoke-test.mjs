@@ -387,16 +387,22 @@ const good = {
   kind: 'Shop / commercial',
   shopName: 'Sri Ganesha Stores',
   businessType: 'Grocery / Kirana',
-  wasteTypes: ['Wet / organic', 'Dry'],
+  wasteTypes: ['Wet / organic', 'Dry waste (paper, plastic, cardboard, metal, glass, etc)'],
   quantityPerDay: '2 to 5 kg',
-  disposalMethod: 'GBA collection',
-  vendorName: 'should be dropped',
+  collectorType: 'GBA',
+  vendorName: 'N.A.',
+  vendorPhoneNA: ['N.A.'],
+  units: 12,
+  ownerName: 'Ramesh',
+  ownerPhone: '9876543210',
   collectionFrequency: 'Daily',
   segregation: "Don't know",
 };
 const { shopPhoto: _photo, ...noPhoto } = good;
 await expectError('the shop photo is required', commercial(noPhoto), /photo/i);
 await expectError('collection questions are required on a new report', commercial({ ...good, segregation: '' }), /segregated/i);
+await expectError('owner contact is needed unless marked N.A.', commercial({ ...good, ownerPhone: '' }), /owner/i);
+await expectError('a private vendor needs a phone unless marked N.A.', commercial({ ...good, collectorType: 'Private vendor', vendorName: 'Naveen', vendorPhoneNA: [] }), /vendor phone/i);
 await expectError('a shop name is needed unless there is no signboard', commercial({ ...good, shopName: '' }), /signboard/i);
 const unnamed = clientId();
 await upload(field, `reports/${field.uid}/${unnamed}/p.jpg`);
@@ -408,13 +414,13 @@ await expectError(
   /uploaded/,
 );
 await expectError('"Other" needs a description', commercial({ ...good, businessType: 'Other' }), /Other/);
-await expectError('an apartment needs its number of flats', commercial({ ...good, kind: 'Apartment / PG / residential', composting: 'No' }), /flats/i);
+await expectError('an apartment needs its number of flats', commercial({ ...good, kind: 'Apartment / PG / residential', composting: 'No', units: undefined }), /flats/i);
 const sent = await commercial(good);
 const resent = await commercial(good);
 const report = (await getDoc(doc(field.db, 'trace_reports', sent.id))).data();
 check('a commercial survey is saved', report?.formId === 'commercial-generator' && report?.title === 'Sri Ganesha Stores' && report?.location?.lat === at.lat && report?.missing?.length === 0);
 check('profile details are recorded on the report', report?.submittedByName === 'Field One' && report?.organization === 'SRI ANNAPOORNESWARI ASSOCIATES');
-check('a hidden question is not saved', report?.answers.vendorName === undefined);
+check('a hidden question is not saved', report?.answers.units === undefined);
 check('resubmitting the same draft does not duplicate it', resent.id === sent.id);
 
 const building = (answers) => field2.call('traceSubmitReport', { formId: 'building-owner', clientId: clientId(), ward: 'gba-131', startedAt: Date.now(), answers });
@@ -497,14 +503,14 @@ check('an approved admin may use Complete', (await update(report.answers, sent.i
 await admin.call('traceDecideAdmin', { uid: boss.uid, approve: false });
 check('removing admin access removes the Complete claim', !(await completeClaim(boss)));
 await expectError('a removed admin cannot update a report', update(report.answers, sent.id, boss), /approval/);
-const partial = await update({ ...report.answers, segregation: undefined, collectionFrequency: 'Alternate days', vendorName: undefined });
+const partial = await update({ ...report.answers, segregation: undefined, collectionFrequency: 'Alternate days' });
 const updated = (await getDoc(doc(viewer.db, 'trace_reports', sent.id))).data();
 check('another field user can complete or correct a report', partial.changed === 2 && updated?.answers.collectionFrequency === 'Alternate days');
 check('an update may leave questions blank, which stay on the missing list', updated?.missing.includes('segregation') && updated?.updatedByName === 'Survey Supervisor');
 check('the existing photo is kept on update', updated?.answers.shopPhoto?.[0]?.path === reportPhoto);
 const history = await getDocs(collection(viewer.db, 'trace_reports', sent.id, 'edits'));
 check('each update is kept in the history', history.size === 1 && history.docs[0].data().changed.collectionFrequency.from === 'Daily');
-await expectError('updates are still checked', update({ ...updated.answers, vendorPhone: '123', disposalMethod: 'Private vendor' }), /Vendor phone/);
+await expectError('updates are still checked', update({ ...updated.answers, vendorPhone: '123', collectorType: 'Private vendor' }), /vendor phone/i);
 await expectError(
   "an update cannot pull in someone else's photo",
   update({ ...updated.answers, shopPhoto: [{ ...photo, path: `reports/${field.uid}/${clientId()}/x.jpg` }] }),

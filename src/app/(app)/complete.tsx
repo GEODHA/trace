@@ -1,10 +1,10 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { STREETS, formById, validateAnswers } from '@shared/forms';
+import { useEffect, useMemo, useState } from 'react';
+import { NA, OTHER, PRIVATE, STREETS, formById, validateAnswers } from '@shared/forms';
 import { WARDS, type ReportDoc, type WardId } from '@shared/schemas';
 import { drafts } from '@/drafts';
 import { fmtDate, load, toast, useAuth, useLoad } from '@/lib';
-import { Wait } from '@/ui';
+import { MAP_COLORS, MapView, Wait } from '@/ui';
 
 const form = formById('commercial-generator')!;
 const label = (id: string) => (form.fields.find((f) => f.id === id) as { label?: string } | undefined)?.label ?? id;
@@ -20,19 +20,74 @@ const SHORT: Record<string, string> = {
   composting: 'Composting',
   wasteTypes: 'Waste types',
   quantityPerDay: 'Quantity',
-  disposalMethod: 'Disposal',
+  collectorType: 'Collector',
   vendorName: 'Vendor',
+  vendorPhone: 'Vendor phone',
+  ownerName: 'Owner',
+  ownerPhone: 'Owner phone',
   collectionFrequency: 'Frequency',
   segregation: 'Segregation',
 };
 
+/** The private vendor's name as recorded, typed names included. */
+const vendorOf = (r: ReportDoc) => String((r.answers.vendorName === OTHER ? r.answers.vendorName__other : r.answers.vendorName) ?? '');
+
+/** The collector filter: GBA, any private vendor, one vendor ("vendor:{name}"), N.A., or not yet recorded. */
+function matchesCollector(r: ReportDoc, value: string) {
+  const type = r.answers.collectorType;
+  if (!value) return true;
+  if (value === 'none') return !type;
+  if (value.startsWith('vendor:')) return type === PRIVATE && vendorOf(r) === value.slice(7);
+  return type === value;
+}
+
+type Filters = { ward: WardId; onlyMissing: boolean; street: string; search: string; collector: string; showMap: boolean };
+
+/** Filters kept for this browser tab, per person, so they survive opening an entry and coming back. Cleared when the tab closes. */
+function useSavedFilters(uid: string, initial: Filters) {
+  const key = `trace.complete.${uid}`;
+  const [filters, setFilters] = useState<Filters>(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null') as Partial<Filters> | null;
+      if (!saved) return initial;
+      const merged = { ...initial, ...saved };
+      // A ward that no longer exists falls back to the person's own.
+      return WARDS.some((w) => w.id === merged.ward) ? merged : { ...merged, ward: initial.ward, street: '' };
+    } catch {
+      return initial;
+    }
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(key, JSON.stringify(filters));
+    } catch {
+      // Storage can be unavailable (e.g. private mode limits); the filters then last only while the page is open.
+    }
+  }, [key, filters]);
+  const set =
+    <K extends keyof Filters>(k: K) =>
+    (v: Filters[K]) =>
+      setFilters((f) => ({ ...f, [k]: v }));
+  return [filters, set] as const;
+}
+
 /** Survey entries in a ward, with the ones missing answers first; tap one to complete it. */
 export default function Complete() {
   const { user, profile } = useAuth();
-  const [ward, setWard] = useState<WardId>(profile?.ward ?? 'gba-131');
-  const [onlyMissing, setOnlyMissing] = useState(true);
-  const [street, setStreet] = useState('');
-  const [search, setSearch] = useState('');
+  const [{ ward, onlyMissing, street, search, collector, showMap }, set] = useSavedFilters(user!.uid, {
+    ward: profile?.ward ?? 'gba-131',
+    onlyMissing: true,
+    street: '',
+    search: '',
+    collector: '',
+    showMap: false,
+  });
+  const setWard = set('ward');
+  const setOnlyMissing = set('onlyMissing');
+  const setStreet = set('street');
+  const setSearch = set('search');
+  const setCollector = set('collector');
+  const setShowMap = set('showMap');
   const q = useLoad(() => Promise.all([load.commercial(ward), drafts.mine(user!.uid)]), [ward]);
 
   const rows = useMemo(() => {
@@ -48,9 +103,13 @@ export default function Complete() {
   const editing = new Set(q.data[1].map((d) => d.reportId).filter(Boolean));
   const incomplete = rows.filter((r) => r.missing.length);
   const streets = [...new Set(rows.map((r) => r.street || 'Street not recorded'))];
+  const vendors = [...new Set(rows.filter((r) => r.answers.collectorType === PRIVATE).map(vendorOf).filter(Boolean))].sort();
   const needle = search.trim().toLowerCase();
   const shown = (onlyMissing ? incomplete : rows).filter(
-    (r) => (!street || (r.street || 'Street not recorded') === street) && (!needle || `${r.title ?? ''} ${r.answers.landmark ?? ''} ${r.legacyId ?? ''}`.toLowerCase().includes(needle)),
+    (r) =>
+      (!street || (r.street || 'Street not recorded') === street) &&
+      matchesCollector(r, collector) &&
+      (!needle || `${r.title ?? ''} ${r.answers.landmark ?? ''} ${r.legacyId ?? ''}`.toLowerCase().includes(needle)),
   );
 
   const open = async (r: ReportDoc) => {
@@ -92,7 +151,47 @@ export default function Complete() {
           </select>
           <input type="search" aria-label="Search" placeholder="Search name" value={search} onChange={(e) => setSearch(e.target.value)} style={{ flex: 1 }} />
         </div>
+        <select aria-label="Collector" value={collector} onChange={(e) => setCollector(e.target.value)}>
+          <option value="">All collectors</option>
+          <option value="GBA">GBA</option>
+          <option value={PRIVATE}>Private vendor (any)</option>
+          {vendors.map((v) => (
+            <option key={v} value={`vendor:${v}`}>
+              Private vendor: {v}
+            </option>
+          ))}
+          <option value={NA}>N.A.</option>
+          <option value="none">Collector not recorded</option>
+        </select>
       </div>
+
+      <details className="map-toggle" open={showMap} onToggle={(e) => setShowMap(e.currentTarget.open)}>
+        <summary>Show on the ward map</summary>
+        {/* Leaflet needs a visible container, so the map mounts only once this is opened. */}
+        {showMap ? (
+          <MapView
+            focus={ward}
+            pickLabel="Complete this entry"
+            onPick={(id) => {
+              const r = shown.find((x) => x.id === id);
+              if (r) void open(r);
+            }}
+            points={shown
+              .filter((r) => r.location)
+              .map((r) => ({
+                ...r.location!,
+                id: r.id,
+                color: r.missing.length ? MAP_COLORS.locked : MAP_COLORS.available,
+                popup: [r.title ?? 'No name', r.street || 'Street not recorded', r.missing.length ? `${r.missing.length} answers missing` : 'Complete'].join('\n'),
+              }))}
+          />
+        ) : null}
+        <p className="muted small">
+          <span className="dot" style={{ background: MAP_COLORS.locked }} />
+          Missing answers <span className="dot" style={{ background: MAP_COLORS.available, marginLeft: 12 }} />
+          Complete. Tap a point to open that entry. Entries without a location are not shown.
+        </p>
+      </details>
 
       {!rows.length ? (
         <p className="muted">No survey entries for this ward yet.</p>

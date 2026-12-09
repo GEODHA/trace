@@ -21,7 +21,7 @@ import type { HouseSummary } from '@shared/schemas';
 import { Camera } from './camera';
 import { isDraftPhoto, type DraftPhoto } from './drafts';
 import { call, errorMessage, fmtDate, getFix, mapLink, reverseGeocode } from './lib';
-import { MapPicker, Photo } from './ui';
+import { Icon, MapPicker, Photo } from './ui';
 
 /** A photo already saved on a report: in the trace bucket, or a Google Drive link from the old form. */
 function SavedThumb({ photo, onRemove }: { photo: PhotoAnswer; onRemove?: () => void }) {
@@ -84,7 +84,7 @@ function PhotoField({ field, value, set, disabled }: { field: Extract<Field, { t
       ) : null}
       {photos.length < max ? (
         <button type="button" className="camera-btn" disabled={disabled} onClick={() => setOpen(true)}>
-          📷 {photos.length ? 'Take another photo' : 'Take photo'}
+          <Icon name="camera" /> {photos.length ? 'Take another photo' : 'Take photo'}
         </button>
       ) : null}
       {open ? (

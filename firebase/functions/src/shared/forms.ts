@@ -58,6 +58,8 @@ export type Field =
 
 export interface FormDef {
   id: string;
+  /** The shareable address of the form: /f/{slug}. Keep it short and never change it once shared. */
+  slug: string;
   version: number;
   title: string;
   description: string;
@@ -103,7 +105,16 @@ export const OTHER_STREET = 'Other street';
 export const KNOWN_VENDORS = ['Ambrish', 'Naveen', 'Viji'];
 export const DONT_KNOW = "Don't know";
 export const RESIDENTIAL = 'Apartment / PG / residential';
-const PRIVATE = 'Private vendor';
+/** "Not available": the surveyor could not get this answer. */
+export const NA = 'N.A.';
+export const GBA = 'GBA';
+export const PRIVATE = 'Private vendor';
+/** One dry waste option since version 4, which merged "Dry" and "Recyclable (...)". */
+export const DRY_WASTE = 'Dry waste (paper, plastic, cardboard, metal, glass, etc)';
+const OLD_DRY = ['Dry', 'Recyclable (paper, plastic, cardboard, metal, glass)'];
+const COLLECTED = [GBA, PRIVATE];
+/** Other ways waste is handled, asked as an optional extra since version 3. */
+const OTHER_DISPOSAL = ['Kabadiwala / waste picker', 'Composting on site', 'Mixed with residential bins', 'Burning', 'Dumping on road / vacant plot'];
 export const MIXED = 'Mixed waste';
 export const SEGREGATED = 'Segregated';
 const NEW = { field: 'house', is: NEW_HOUSE };
@@ -111,7 +122,8 @@ const NEW = { field: 'house', is: NEW_HOUSE };
 export const FORMS: FormDef[] = [
   {
     id: 'commercial-generator',
-    version: 2,
+    slug: 'commercial',
+    version: 4,
     title: 'Commercial Waste Generator Survey',
     description: 'One response per shop, establishment or apartment.',
     editable: true,
@@ -167,7 +179,7 @@ export const FORMS: FormDef[] = [
         type: 'multi',
         label: 'Types of waste generated',
         required: true,
-        options: ['Wet / organic', 'Dry', 'Recyclable (paper, plastic, cardboard, metal, glass)', 'Sanitary', 'Hazardous / biomedical', 'E-waste'],
+        options: ['Wet / organic', DRY_WASTE, 'Sanitary', 'Hazardous / biomedical', 'E-waste'],
         other: true,
       },
       {
@@ -178,26 +190,20 @@ export const FORMS: FormDef[] = [
         required: true,
         options: ['Less than 2 kg', '2 to 5 kg', '5 to 10 kg', '10 to 25 kg', '25 to 50 kg', '50 to 100 kg', 'More than 100 kg', DONT_KNOW],
       },
+      { id: 'collectorType', type: 'choice', label: 'Who collects the waste?', required: true, options: [GBA, PRIVATE, NA] },
       {
-        id: 'disposalMethod',
-        type: 'choice',
-        label: 'Who takes the waste?',
+        id: 'vendorName',
+        type: 'select',
+        label: 'Collector / vendor name',
+        help: 'For GBA, the auto driver or supervisor. N.A. if they cannot tell you.',
         required: true,
-        options: [
-          'GBA collection',
-          PRIVATE,
-          'Kabadiwala / waste picker',
-          'Composting on site',
-          'Mixed with residential bins',
-          'Burning',
-          'Dumping on road / vacant plot',
-          "Don't know / owner not present",
-        ],
+        options: [...KNOWN_VENDORS, NA],
         other: true,
+        showIf: { field: 'collectorType', is: COLLECTED },
       },
-      { id: 'vendorName', type: 'select', label: 'Vendor name', required: true, options: [...KNOWN_VENDORS, DONT_KNOW], other: true, showIf: { field: 'disposalMethod', is: PRIVATE } },
-      { id: 'vendorPhone', type: 'phone', label: 'Vendor phone', showIf: { field: 'disposalMethod', is: PRIVATE } },
-      { id: 'vendorFee', type: 'number', label: 'Monthly fee paid to the vendor', unit: '₹ / month', min: 0, max: 1_000_000, showIf: { field: 'disposalMethod', is: PRIVATE } },
+      { id: 'vendorPhone', type: 'phone', label: 'Collector / vendor phone', requiredUnless: { field: 'vendorPhoneNA', is: NA }, showIf: { field: 'collectorType', is: COLLECTED } },
+      { id: 'vendorPhoneNA', type: 'multi', label: 'No phone number?', options: [NA], showIf: { field: 'collectorType', is: COLLECTED } },
+      { id: 'otherDisposal', type: 'multi', label: 'Is any waste also handled another way?', help: 'Optional. Tick all that apply.', options: OTHER_DISPOSAL, other: true },
       {
         id: 'collectionFrequency',
         type: 'choice',
@@ -213,16 +219,20 @@ export const FORMS: FormDef[] = [
         placeholder: 'Authorised collector name, or none',
         showIf: { field: 'wasteTypes', is: ['Sanitary', 'Hazardous / biomedical'] },
       },
-      { id: 'ownerPhone', type: 'phone', label: 'Owner / manager phone (only with their consent)' },
+      { id: 'ownerName', type: 'text', label: 'Owner / manager name', requiredUnless: { field: 'ownerContactNA', is: NA } },
+      { id: 'ownerPhone', type: 'phone', label: 'Owner / manager phone', help: 'Ask for their consent first.', requiredUnless: { field: 'ownerContactNA', is: NA } },
+      { id: 'ownerContactNA', type: 'multi', label: 'Owner not available or declined?', options: [NA] },
       { id: 'remarks', type: 'textarea', label: 'Remarks' },
     ],
   },
   {
     id: 'building-owner',
+    slug: 'building',
     version: 1,
     title: 'Survey of Building Owners',
     description: 'Door-to-door survey of buildings, their owners and residents.',
     fields: [
+      { id: 'photo', type: 'photo', label: 'Photo of the building (optional)', max: 1 },
       { id: 'location', type: 'location', label: 'Location of the building', help: 'Captured from your phone when the form opens. Stand at the building.', required: true },
       { id: 'bbmpCode', type: 'text', label: 'BBMP code with marking number' },
       { id: 'status', type: 'choice', label: 'Household status', required: true, options: ['Available', 'Locked', 'Vacant'] },
@@ -233,11 +243,11 @@ export const FORMS: FormDef[] = [
       { id: 'citizenName', type: 'text', label: 'Citizen name', requiredIf: { field: 'status', is: 'Available' } },
       { id: 'citizenMobile', type: 'phone', label: 'Citizen mobile number', requiredIf: { field: 'status', is: 'Available' } },
       { id: 'address', type: 'textarea', label: 'Site number with address', placeholder: '#1234/4th Main, 1st Cross, Balaji Layout, Hongasandra' },
-      { id: 'photo', type: 'photo', label: 'Photo of the building (optional)', max: 1 },
     ],
   },
   {
     id: 'waste-violation',
+    slug: 'mixed-waste',
     version: 2,
     title: 'Mixed Waste Report',
     titleField: 'address',
@@ -309,7 +319,36 @@ export const FORMS: FormDef[] = [
 ];
 
 export const formById = (id: string) => FORMS.find((f) => f.id === id);
+export const formBySlug = (slug: string) => FORMS.find((f) => f.slug === slug);
 export const OTHER = 'Other';
+
+/**
+ * Brings answers saved under an older version of a form up to date, so older entries show and
+ * complete correctly. Commercial survey version 2 asked one "Who takes the waste?" question
+ * (disposalMethod); version 3 splits it into GBA or private collector (collectorType) and an
+ * optional list of other ways the waste is handled (otherDisposal), and "Don't know" as a vendor
+ * name became N.A. Version 4 merged "Dry" and "Recyclable" into one dry waste option and dropped
+ * the vendor's monthly fee.
+ */
+export function upgradeAnswers(formId: string, answers: Answers): Answers {
+  if (formId !== 'commercial-generator') return answers;
+  const { disposalMethod, disposalMethod__other, vendorFee: _fee, ...rest } = answers;
+  const next: Answers = { ...rest };
+  if (next.vendorName === DONT_KNOW) next.vendorName = NA;
+  if (Array.isArray(next.wasteTypes) && next.wasteTypes.some((t) => OLD_DRY.includes(String(t))))
+    next.wasteTypes = [...new Set((next.wasteTypes as string[]).map((t) => (OLD_DRY.includes(t) ? DRY_WASTE : t)))];
+  if (!('disposalMethod' in answers)) return next;
+  const old = String(disposalMethod ?? '');
+  if (old === 'GBA collection') next.collectorType ??= GBA;
+  else if (old === PRIVATE) next.collectorType ??= PRIVATE;
+  else if (old === "Don't know / owner not present") next.collectorType ??= NA;
+  else if (OTHER_DISPOSAL.includes(old) || old === OTHER) {
+    const list = Array.isArray(next.otherDisposal) ? (next.otherDisposal as string[]) : [];
+    next.otherDisposal = [...new Set([...list, old])];
+    if (old === OTHER && disposalMethod__other) next.otherDisposal__other ??= disposalMethod__other;
+  }
+  return next;
+}
 
 /** Whether a field is shown, given the answers so far (hidden fields are neither required nor saved). */
 export function isVisible(field: Field, answers: Answers, form: FormDef): boolean {

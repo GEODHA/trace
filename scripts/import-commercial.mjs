@@ -40,8 +40,8 @@ const STREET_ALIASES = {
 const RESIDENTIAL_CATEGORIES = ['Apartment', 'PG / mixed use', 'Residential'];
 const WASTE_COLUMNS = {
   Wet: 'Wet / organic',
-  Dry: 'Dry',
-  Recyclable: 'Recyclable (paper, plastic, cardboard, metal, glass)',
+  Dry: forms.DRY_WASTE,
+  Recyclable: forms.DRY_WASTE,
   Sanitary: 'Sanitary',
   'Hazardous / biomedical': 'Hazardous / biomedical',
 };
@@ -89,7 +89,7 @@ export function toReport(row) {
   if (name) answers.shopName = name;
   if (text(row['Name on signboard (if different)'])) notes.push(`Signboard reads "${text(row['Name on signboard (if different)'])}"`);
 
-  const waste = Object.entries(WASTE_COLUMNS).filter(([col]) => text(row[col]) === 'Yes').map(([, v]) => v);
+  const waste = [...new Set(Object.entries(WASTE_COLUMNS).filter(([col]) => text(row[col]) === 'Yes').map(([, v]) => v))];
   if (text(row['Other waste']) === 'Yes') notes.push('Old answer: other waste type (no detail)');
   if (waste.length) answers.wasteTypes = waste;
 
@@ -99,10 +99,14 @@ export function toReport(row) {
 
   const disposal = text(row['Disposal method']);
   const vendor = text(row['Vendor name']);
-  if (field('disposalMethod').options.includes(disposal)) answers.disposalMethod = disposal;
-  else if (disposal) notes.push(`Old disposal answer: ${disposal} (no detail)`);
-  if (disposal === 'Private vendor') {
+  // The workbook holds the old single "who takes the waste" answer; upgradeAnswers maps it onto
+  // the collector (GBA or private) and the optional other ways the waste is handled.
+  const mapped = disposal && disposal !== forms.OTHER ? forms.upgradeAnswers(form.id, { disposalMethod: disposal }) : {};
+  Object.assign(answers, mapped);
+  if (disposal && !Object.keys(mapped).length) notes.push(`Old disposal answer: ${disposal} (no detail)`);
+  if (answers.collectorType === 'Private vendor') {
     if (forms.KNOWN_VENDORS.includes(vendor)) answers.vendorName = vendor;
+    else if (/^don.?t know$/i.test(vendor)) answers.vendorName = forms.NA;
     else if (vendor) (answers.vendorName = forms.OTHER), (answers.vendorName__other = vendor);
     const phone = text(row['Vendor phone']).replace(/\D/g, '').slice(-10);
     if (/^[6-9]\d{9}$/.test(phone)) answers.vendorPhone = phone;

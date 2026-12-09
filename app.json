@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Geodha Trace",
+    "name": "GEODHA Trace",
     "slug": "trace-geodha",
     "scheme": "trace-geodha",
     "version": "0.1.0",
@@ -10,16 +10,18 @@
     "web": {
       "bundler": "metro",
       "output": "single",
-      "name": "Geodha Trace",
+      "name": "GEODHA Trace",
       "shortName": "Trace",
-      "themeColor": "#1F6F4A",
-      "backgroundColor": "#F6F7F4"
+      "themeColor": "#16864F",
+      "backgroundColor": "#E7F6ED",
+      "favicon": "./assets/brand/favicon.png"
     },
     "experiments": {
       "typedRoutes": false
     },
     "plugins": [
       "expo-router"
-    ]
+    ],
+    "icon": "./assets/brand/icon.png"
   }
 }

@@ -16,7 +16,8 @@
     "test:e2e": "node scripts/smoke-test.mjs",
     "emulators": "npm run functions:build && firebase emulators:start",
     "pages:dev": "npm run build && wrangler pages dev dist --compatibility-date=2026-11-01",
-    "deploy:backend": "npm run functions:build && firebase deploy --only functions:trace,firestore,storage"
+    "deploy:backend": "npm run functions:build && firebase deploy --only functions:trace,firestore,storage",
+    "wards:import": "npm run functions:build && node scripts/import-wards.mjs"
   },
   "dependencies": {
     "@expo/metro-runtime": "~6.1.2",

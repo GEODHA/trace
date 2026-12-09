@@ -90,27 +90,31 @@ export default function Dashboard() {
         ) : null}
       </section>
 
-      <section className="grid">
-        <div>
-          Collected<h2>{num(t.all)} kg</h2>
+      <section className="stats">
+        <div className="stat">
+          <span className="stat-label">Collected</span>
+          <strong>{num(t.all)} kg</strong>
         </div>
         {(['wet', 'dry', 'reject'] as const).map((k) => (
-          <div key={k} className={k}>
-            {label(k)}
-            <h2>{num(t[k])} kg</h2>
-            {pct(t[k], t.all)}
+          <div key={k} className={`stat stat-${k}`}>
+            <span className="stat-label">{label(k)}</span>
+            <strong>{num(t[k])} kg</strong>
+            <span className="stat-sub">{pct(t[k], t.all)}</span>
           </div>
         ))}
-        <div>
-          Entries saved<h2>{entries.length}</h2>
-          <span className={missingCount ? 'warn' : 'muted'}>{missingCount ? `${missingCount} missing` : 'None missing'}</span>
+        <div className="stat">
+          <span className="stat-label">Entries saved</span>
+          <strong>{entries.length}</strong>
+          <span className={missingCount ? 'stat-sub warn' : 'stat-sub'}>{missingCount ? `${missingCount} missing` : 'None missing'}</span>
         </div>
-        <div>
-          Blackspots<h2>{spots.length}</h2>
+        <div className="stat">
+          <span className="stat-label">Blackspots</span>
+          <strong>{spots.length}</strong>
         </div>
-        <div>
-          Households visited<h2>{homes.length}</h2>
-          {HOUSEHOLD_STATUSES.map((s) => `${homes.filter((h) => h.status === s).length} ${s}`).join(', ')}
+        <div className="stat">
+          <span className="stat-label">Households visited</span>
+          <strong>{homes.length}</strong>
+          <span className="stat-sub">{HOUSEHOLD_STATUSES.map((s) => `${homes.filter((h) => h.status === s).length} ${s}`).join(', ')}</span>
         </div>
       </section>
       {t.all ? (
