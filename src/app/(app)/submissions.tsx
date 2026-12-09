@@ -1,8 +1,8 @@
 import { getDownloadURL, ref } from 'firebase/storage';
 import { useState } from 'react';
-import { FORMS, answerText, formById, missingLabels, type PhotoAnswer } from '@shared/forms';
+import { answerText, formsFor, formById, missingLabels, type PhotoAnswer } from '@shared/forms';
 import { ORGANIZATIONS, PROFILE_ROLE_LABELS, WARDS, addDays, istDateString, wardName, type HouseDoc, type ReportDoc } from '@shared/schemas';
-import { downloadCsv, fmtDate, load, mapLink, storage, toast, useAction, useLoad } from '@/lib';
+import { downloadCsv, fmtDate, load, mapLink, storage, toast, useAction, useAuth, useLoad } from '@/lib';
 import { FORM_COLORS, MAP_COLORS, MapView, Photo, Wait, type MapPoint } from '@/ui';
 
 const when = (r: ReportDoc) =>
@@ -21,10 +21,13 @@ export default function Submissions() {
   const [picked, setPicked] = useState<string | null>(null);
   const q = useLoad(() => load.reports(from, to), [from, to]);
   const exporting = useAction();
-  const houses = useLoad(load.houses, []);
+  const role = useAuth((s) => s.role);
+  // Forms only super admins use for now (superAdminOnly) are left out for everyone else.
+  const FORMS = formsFor(role);
+  const houses = useLoad(() => (role === 'super_admin' ? load.houses() : Promise.resolve([])), [role]);
 
   if (!q.data) return <Wait error={q.error} />;
-  const rows = q.data.filter((r) => (!formId || r.formId === formId) && (!ward || r.ward === ward) && (!org || r.organization === org));
+  const rows = q.data.filter((r) => FORMS.some((f) => f.id === r.formId) && (!formId || r.formId === formId) && (!ward || r.ward === ward) && (!org || r.organization === org));
   const points: MapPoint[] = rows
     .filter((r) => r.location)
     .map((r) => ({

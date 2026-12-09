@@ -1,5 +1,5 @@
 import { Link } from 'expo-router';
-import { FORMS, formById, validateAnswers } from '@shared/forms';
+import { formById, formsFor, validateAnswers } from '@shared/forms';
 import { wardName } from '@shared/schemas';
 import { drafts } from '@/drafts';
 import { fmtDate, load, useAuth, useLoad } from '@/lib';
@@ -9,7 +9,7 @@ import { Icon, Wait } from '@/ui';
 const commercial = formById('commercial-generator')!;
 
 export default function ReportHome() {
-  const { user, profile, canComplete } = useAuth();
+  const { user, profile, canComplete, role } = useAuth();
   const mine = useLoad(() => drafts.mine(user!.uid), [user?.uid]);
   const sent = useLoad(load.myReports, []);
   const todo = useLoad(
@@ -39,7 +39,7 @@ export default function ReportHome() {
       ) : null}
 
       <ul className="link-list">
-        {FORMS.map((f) => (
+        {formsFor(role).map((f) => (
           <li key={f.id}>
             {/* The same focused page as the shared link; it reopens an unfinished draft. */}
             <Link href={`/f/${f.slug}`}>

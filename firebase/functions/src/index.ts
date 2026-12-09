@@ -298,6 +298,12 @@ export const traceSaveHousehold = call(ENTRY, s.saveHouseholdInputSchema, async 
 // It is the traceComplete claim, not traceRole, since traceRole 'supervisor' means a route
 // supervisor for daily entries and households.
 
+/** Refuses anyone but a super admin, checking the live staff record as call() does. */
+async function requireSuperAdmin(uid: string, role: string | null) {
+  const staff = role === 'super_admin' ? (await db.doc(`trace_staff/${uid}`).get()).data() : undefined;
+  if (!staff?.active || staff.role !== 'super_admin') fail('permission-denied', 'This form is not available to you yet.');
+}
+
 /**
  * Sets or clears the traceComplete claim to match the profile, keeping the account's other claims
  * (Geodha's and traceRole). Returns whether the person may complete survey entries.
@@ -315,7 +321,10 @@ async function syncCompleteClaim(uid: string, profile: s.ProfileDoc | undefined)
 }
 
 /** A callable for any signed-in account, with or without a Trace role. */
-function signedIn<S extends z.ZodTypeAny>(schema: S, handler: (ctx: { uid: string; email: string | null; data: z.infer<S> }) => Promise<unknown>) {
+function signedIn<S extends z.ZodTypeAny>(
+  schema: S,
+  handler: (ctx: { uid: string; email: string | null; role: string | null; data: z.infer<S> }) => Promise<unknown>,
+) {
   return onCall({ region: 'asia-south1' }, async (req) => {
     if (!req.auth) fail('unauthenticated', 'Please sign in.');
     const parsed = schema.safeParse(req.data ?? {});
@@ -323,7 +332,12 @@ function signedIn<S extends z.ZodTypeAny>(schema: S, handler: (ctx: { uid: strin
       const issue = parsed.error.issues[0]!;
       fail('invalid-argument', issue.path.length ? `${issue.path.join('.')}: ${issue.message}` : issue.message);
     }
-    return handler({ uid: req.auth.uid, email: (req.auth.token.email as string | undefined) ?? null, data: parsed.data });
+    return handler({
+      uid: req.auth.uid,
+      email: (req.auth.token.email as string | undefined) ?? null,
+      role: (req.auth.token.traceRole as string | undefined) ?? null,
+      data: parsed.data,
+    });
   });
 }
 
@@ -448,10 +462,11 @@ const reportLocation = (clean: forms.Answers, photos: forms.PhotoAnswer[]) => {
 const reportTitle = (form: forms.FormDef, clean: forms.Answers) =>
   (form.titleField && typeof clean[form.titleField] === 'string' ? (clean[form.titleField] as string) : null) || null;
 
-export const traceSubmitReport = signedIn(s.submitReportInputSchema, async ({ uid, email, data }) => {
+export const traceSubmitReport = signedIn(s.submitReportInputSchema, async ({ uid, email, role, data }) => {
   const profile = (await db.doc(`trace_profiles/${uid}`).get()).data() as s.ProfileDoc | undefined;
   if (!profile) fail('failed-precondition', 'Set up your profile before submitting reports.');
   const form = forms.formById(data.formId) ?? fail('invalid-argument', 'This form no longer exists. Refresh the app.');
+  if (form.superAdminOnly) await requireSuperAdmin(uid, role);
   const { errors, clean } = forms.validateAnswers(form, forms.upgradeAnswers(form.id, data.answers));
   const first = form.fields.find((f) => errors[f.id]);
   if (first) fail('invalid-argument', `${first.label}: ${errors[first.id]}`);
@@ -512,8 +527,10 @@ function houseDetails(answers: forms.Answers) {
  * Houses registered near a point in a ward, closest first, for the house picker. Building surveys
  * not yet tracked are offered as `bo_<report id>`. Returns no phone numbers.
  */
-export const traceNearbyHouses = signedIn(s.nearbyHousesInputSchema, async ({ uid, data }) => {
+export const traceNearbyHouses = signedIn(s.nearbyHousesInputSchema, async ({ uid, role, data }) => {
   if (!(await db.doc(`trace_profiles/${uid}`).get()).exists) fail('failed-precondition', 'Set up your profile first.');
+  // Only the Mixed Waste Report uses houses, and only super admins may use it for now.
+  if (forms.formById('waste-violation')?.superAdminOnly) await requireSuperAdmin(uid, role);
   const [houses, surveys] = await Promise.all([
     db.collection('trace_houses').where('ward', '==', data.ward).get(),
     db.collection('trace_reports').where('formId', '==', 'building-owner').where('ward', '==', data.ward).get(),

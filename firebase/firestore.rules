@@ -100,10 +100,12 @@ service cloud.firestore {
       }
     }
 
-    // Houses tracked by the Mixed Waste Report hold owners' and residents' phone numbers: admins
-    // read them; field users see nearby houses, without phone numbers, through traceNearbyHouses.
+    // Houses tracked by the Mixed Waste Report hold owners' and residents' phone numbers. While the
+    // form is tried out (superAdminOnly in forms.ts) only super admins read them; later, admins
+    // too (traceCanViewAll), with field users seeing nearby houses, without phone numbers, through
+    // traceNearbyHouses.
     match /trace_houses/{houseId} {
-      allow read: if traceCanViewAll();
+      allow read: if traceRole() == 'super_admin';
       allow write: if false;
     }
 

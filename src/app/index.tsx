@@ -1,6 +1,6 @@
 import { Link, Redirect } from 'expo-router';
 import { signOut } from 'firebase/auth';
-import { FORMS } from '@shared/forms';
+import { formsFor } from '@shared/forms';
 import { auth, homeFor, useAuth } from '@/lib';
 import { ProfileForm } from '@/profile';
 import { SignIn } from '@/signin';
@@ -46,11 +46,12 @@ export default function Index() {
 
 /** Each form opens at its shareable link, where anyone can read it before signing in. */
 function FormLinks() {
+  const role = useAuth((s) => s.role);
   return (
     <>
       <h2 className="preview-title">Forms</h2>
       <ul className="link-list">
-        {FORMS.map((f) => (
+        {formsFor(role).map((f) => (
           <li key={f.id}>
             <Link href={`/f/${f.slug}`}>
               <span>

@@ -525,6 +525,12 @@ if (xlsx) {
 }
 
 // ---- Mixed Waste Report and the house registry ----
+// Only super admins may use the form while it is tried out (superAdminOnly in forms.ts).
+const chief = await client('chief');
+await admin.call('traceSetStaff', { email: emailFor('chief'), name: 'Chief Tester', role: 'super_admin', active: true });
+await chief.auth.currentUser.getIdToken(true);
+await admin.call('traceSaveProfile', { name: 'Admin Test', ward: '174', organization: 'Saahas', role: 'link_worker' });
+await chief.call('traceSaveProfile', { name: 'Chief Tester', ward: '174', organization: 'Saahas', role: 'link_worker' });
 const traceHouses = adminFirestore(adminApp, 'trace').collection('trace_houses');
 const houseOf = async (id) => (await traceHouses.doc(id).get()).data();
 // Every report carries a live photo of the waste, uploaded into the draft's folder (once: uploads cannot be replaced).
@@ -554,60 +560,71 @@ const newHouse = {
   penalty: 'No',
   vehicleNumber,
 };
-await expectError('a new house needs its address', violation(field2, { ...newHouse, address: '' }), /address/i);
-const noHouse = await violation(field2, { ...newHouse, house: undefined });
-const noHouseDoc = (await getDoc(doc(field2.db, 'trace_reports', noHouse.id))).data();
+await expectError('a new house needs its address', violation(admin, { ...newHouse, address: '' }), /address/i);
+const noHouse = await violation(admin, { ...newHouse, house: undefined });
+const noHouseDoc = (await getDoc(doc(admin.db, 'trace_reports', noHouse.id))).data();
 check('without a house, house details are not saved and no house is registered', !noHouse.houseId && noHouseDoc?.answers.ownerName === undefined && noHouseDoc?.answers.families === undefined);
-await expectError('a new house needs its number of families', violation(field2, { ...newHouse, families: undefined }), /families/i);
+await expectError('a new house needs its number of families', violation(admin, { ...newHouse, families: undefined }), /families/i);
 // A quick report is a live photo, mixed or segregated, and the location: no house needed.
-const quick = await violation(field2, { location: { ...spot, source: 'map' }, waste: 'Mixed waste' });
-const quickDoc = (await getDoc(doc(field2.db, 'trace_reports', quick.id))).data();
+const quick = await violation(admin, { location: { ...spot, source: 'map' }, waste: 'Mixed waste' });
+const quickDoc = (await getDoc(doc(admin.db, 'trace_reports', quick.id))).data();
 check('a quick report needs only the photo, the waste and the location', !!quick.id && !quickDoc?.houseId && quickDoc?.answers.wastePhoto?.length === 1);
 check('a location pinned on the map is kept as such', quickDoc?.answers.location?.source === 'map' && quickDoc?.location?.lat === spot.lat);
-check('a quick report with an address is listed by it', (await getDoc(doc(field2.db, 'trace_reports', (await violation(field2, { location: spot, waste: 'Segregated', address: '4th Main, HSR' })).id))).data()?.title === '4th Main, HSR');
-await expectError('a quick report needs a photo of the waste', violation(field2, { location: spot, waste: 'Mixed waste', wastePhoto: [] }), /photo/i);
-await expectError('a quick report says whether the waste is mixed', violation(field2, { location: spot }), /waste/i);
+check('a quick report with an address is listed by it', (await getDoc(doc(admin.db, 'trace_reports', (await violation(admin, { location: spot, waste: 'Segregated', address: '4th Main, HSR' })).id))).data()?.title === '4th Main, HSR');
+await expectError('a quick report needs a photo of the waste', violation(admin, { location: spot, waste: 'Mixed waste', wastePhoto: [] }), /photo/i);
+await expectError('a quick report says whether the waste is mixed', violation(admin, { location: spot }), /waste/i);
 
 const vDraft = clientId();
-const v1 = await violation(field2, newHouse, vDraft);
-const v1again = await violation(field2, newHouse, vDraft);
+const v1 = await violation(admin, newHouse, vDraft);
+const v1again = await violation(admin, newHouse, vDraft);
 let regHouse = await houseOf(v1.houseId);
 check('a report on a new house registers it', regHouse?.label === 'Ramesh K · #12, 3rd Cross, HSR' && regHouse.families === 6 && regHouse.ownerMobile === '9876543210' && regHouse.ward === '174');
 check('the report counts once, even when resent', v1again.id === v1.id && regHouse?.visits === 1 && regHouse.mixedCount === 1 && regHouse.awarenessCount === 1 && regHouse.penaltyCount === 0);
-const v1doc = (await getDoc(doc(field2.db, 'trace_reports', v1.id))).data();
+const v1doc = (await getDoc(doc(admin.db, 'trace_reports', v1.id))).data();
 check('the report names its house', v1doc?.houseId === v1.houseId && v1doc?.title === regHouse.label && v1doc?.answers.house.label === regHouse.label);
 
-const found = await nearby(field, nearSpot);
+const found = await nearby(chief, nearSpot);
 const listed = found.find((x) => x.id === v1.houseId);
-check('another field user finds the house nearby, with its history', listed?.m <= 10 && listed.visits === 1 && listed.mixedCount === 1 && listed.families === 6);
+check('another super admin finds the house nearby, with its history', listed?.m <= 10 && listed.visits === 1 && listed.mixedCount === 1 && listed.families === 6);
 check('the nearby list leaves out phone numbers', !JSON.stringify(found).includes('9876543210'));
-check('houses farther than 50 m are not offered', !(await nearby(field, { lat: 12.93, lng: 77.65 })).some((x) => x.id === v1.houseId));
-check('houses in another ward are not offered', !(await nearby(field, nearSpot, '175')).some((x) => x.id === v1.houseId));
+check('houses farther than 50 m are not offered', !(await nearby(chief, { lat: 12.93, lng: 77.65 })).some((x) => x.id === v1.houseId));
+check('houses in another ward are not offered', !(await nearby(chief, nearSpot, '175')).some((x) => x.id === v1.houseId));
 await expectError('looking up houses needs a profile', nobody.call('traceNearbyHouses', { ward: '174', lat: spot.lat, lng: spot.lng }), /profile/);
 
-const v2 = await violation(field, { location: nearSpot, house: { id: v1.houseId, label: 'x' }, waste: 'Mixed waste', awareness: 'Yes', penalty: 'Yes', penaltyAmount: 500, vehicleNumber, ownerName: 'Ignored' });
+const v2 = await violation(chief, { location: nearSpot, house: { id: v1.houseId, label: 'x' }, waste: 'Mixed waste', awareness: 'Yes', penalty: 'Yes', penaltyAmount: 500, vehicleNumber, ownerName: 'Ignored' });
 regHouse = await houseOf(v1.houseId);
 check(
   'a report on a registered house adds to its counts',
-  v2.houseId === v1.houseId && regHouse.visits === 2 && regHouse.mixedCount === 2 && regHouse.awarenessCount === 2 && regHouse.penaltyCount === 1 && regHouse.penaltyTotal === 500 && regHouse.lastVisit.byName === 'Field One',
+  v2.houseId === v1.houseId && regHouse.visits === 2 && regHouse.mixedCount === 2 && regHouse.awarenessCount === 2 && regHouse.penaltyCount === 1 && regHouse.penaltyTotal === 500 && regHouse.lastVisit.byName === 'Chief Tester',
 );
-const v2doc = (await getDoc(doc(field.db, 'trace_reports', v2.id))).data();
+const v2doc = (await getDoc(doc(chief.db, 'trace_reports', v2.id))).data();
 check('new-house details are not saved for a registered house', v2doc?.answers.ownerName === undefined && v2doc?.answers.house.label === regHouse.label);
-await violation(field, { location: nearSpot, house: { id: v1.houseId }, waste: 'Segregated', awareness: 'No', penalty: 'Yes', penaltyAmount: 100, vehicleNumber });
+await violation(chief, { location: nearSpot, house: { id: v1.houseId }, waste: 'Segregated', awareness: 'No', penalty: 'Yes', penaltyAmount: 100, vehicleNumber });
 regHouse = await houseOf(v1.houseId);
 check('segregated waste is counted, and a penalty only goes with mixed waste', regHouse.visits === 3 && regHouse.segregatedCount === 1 && regHouse.penaltyCount === 1 && regHouse.lastVisit.waste === 'Segregated');
-await expectError('an unknown house is refused', violation(field, { location: spot, house: { id: 'nope' }, waste: 'Segregated', awareness: 'No', vehicleNumber }), /no longer registered/);
+await expectError('an unknown house is refused', violation(chief, { location: spot, house: { id: 'nope' }, waste: 'Segregated', awareness: 'No', vehicleNumber }), /no longer registered/);
 
 const fromSurvey = `bo_${locked.id}`;
-check('a building survey is offered as a house', (await nearby(field, at, 'gba-131')).some((x) => x.id === fromSurvey));
-await violation(field, { location: at, house: { id: fromSurvey }, waste: 'Mixed waste', awareness: 'No', penalty: 'No', vehicleNumber }, clientId(), 'gba-131');
+check('a building survey is offered as a house', (await nearby(chief, at, 'gba-131')).some((x) => x.id === fromSurvey));
+await violation(chief, { location: at, house: { id: fromSurvey }, waste: 'Mixed waste', awareness: 'No', penalty: 'No', vehicleNumber }, clientId(), 'gba-131');
 const surveyed = await houseOf(fromSurvey);
 check('picking a building survey registers it as a house', surveyed?.source === 'building-owner' && surveyed.sourceReportId === locked.id && surveyed.visits === 1 && surveyed.mixedCount === 1);
-check('a registered survey is offered once', (await nearby(field, at, 'gba-131')).filter((x) => x.id === fromSurvey).length === 1);
+check('a registered survey is offered once', (await nearby(chief, at, 'gba-131')).filter((x) => x.id === fromSurvey).length === 1);
 
 check('a field user cannot read the house registry', !(await canRead(getDoc(doc(field.db, 'trace_houses', v1.houseId)))));
-check('a viewer reads the house registry', (await getDoc(doc(viewer.db, 'trace_houses', v1.houseId))).exists());
+check('a viewer cannot read the house registry while the form is tried out', !(await canRead(getDoc(doc(viewer.db, 'trace_houses', v1.houseId)))));
+check('a super admin reads the house registry', (await getDoc(doc(chief.db, 'trace_houses', v1.houseId))).exists());
 check("a field user cannot read someone else's mixed waste report", !(await canRead(getDoc(doc(field.db, 'trace_reports', v1.id)))));
+
+await expectError(
+  'a field user cannot submit the Mixed Waste Report yet',
+  violation(field, { location: spot, waste: 'Mixed waste' }),
+  /not available/,
+);
+await expectError('a viewer cannot submit the Mixed Waste Report yet', violation(boss, { location: spot, waste: 'Mixed waste' }), /not available|profile/);
+await expectError('a field user cannot look up houses yet', nearby(field, spot), /not available/);
+check('a field user still submits the other forms', !!(await building({ ...house, status: 'Vacant' })).id);
+await deleteApp(chief.app);
 
 // Removing supervisor access is enforced at once, before the token refreshes.
 await admin.call('traceDecideAdmin', { uid: checker.uid, approve: false, access: 'supervisor' });

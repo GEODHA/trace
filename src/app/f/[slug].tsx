@@ -2,7 +2,7 @@
 // Signed in, the link always opens the person's unfinished draft of this form, or a fresh one.
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { formBySlug } from '@shared/forms';
+import { canUseForm, formBySlug } from '@shared/forms';
 import { drafts } from '@/drafts';
 import { FormFields } from '@/form';
 import { FormEditor, FormHeader, FormShell, Recorded, startDraft, useFormMenu, useFormTitle } from '@/gform';
@@ -14,15 +14,17 @@ import { Wait } from '@/ui';
 export default function FormLink() {
   const { slug = '' } = useLocalSearchParams<{ slug: string }>();
   const form = formBySlug(slug);
-  const { status, user, profile } = useAuth();
+  const { status, user, profile, role } = useAuth();
   const [draftId, setDraftId] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<unknown>();
-  const menu = useFormMenu(form);
-  useFormTitle(form);
+  // A form being tried out by super admins (superAdminOnly) shows nothing to anyone else, not even its name.
+  const allowed = !!form && canUseForm(form, role);
+  const menu = useFormMenu(allowed ? form : undefined);
+  useFormTitle(allowed ? form : undefined);
 
   const uid = user?.uid;
-  const ready = status === 'ready' && !!profile;
+  const ready = status === 'ready' && !!profile && allowed;
   useEffect(() => {
     if (!form || !ready || !uid || sent || draftId) return;
     let live = true;
@@ -35,7 +37,13 @@ export default function FormLink() {
     };
   }, [form, ready, uid, sent, draftId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!form)
+  if (form && !allowed && status === 'signedOut')
+    return (
+      <FormShell menu={menu}>
+        <SignIn title="Sign in to open this form" />
+      </FormShell>
+    );
+  if (!form || (!allowed && status !== 'loading'))
     return (
       <FormShell menu={menu}>
         <FormHeader title="Form not found" intro={<p className="muted">Check the link, or ask the person who shared it for a new one.</p>} />

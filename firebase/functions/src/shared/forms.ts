@@ -68,6 +68,8 @@ export interface FormDef {
   editable?: boolean;
   /** The field holding the name shown in lists of reports. */
   titleField?: string;
+  /** Only super admins see and submit it, e.g. while it is being tried out before roll-out. */
+  superAdminOnly?: boolean;
 }
 
 export type Answers = Record<string, unknown>;
@@ -248,6 +250,8 @@ export const FORMS: FormDef[] = [
   {
     id: 'waste-violation',
     slug: 'mixed-waste',
+    // Being tried out by super admins before it is rolled out to field teams.
+    superAdminOnly: true,
     version: 2,
     title: 'Mixed Waste Report',
     titleField: 'address',
@@ -320,6 +324,10 @@ export const FORMS: FormDef[] = [
 
 export const formById = (id: string) => FORMS.find((f) => f.id === id);
 export const formBySlug = (slug: string) => FORMS.find((f) => f.slug === slug);
+/** Whether someone with this Trace role may see and submit a form. */
+export const canUseForm = (form: FormDef, role?: string | null) => !form.superAdminOnly || role === 'super_admin';
+/** The forms someone with this Trace role may see and submit. */
+export const formsFor = (role?: string | null) => FORMS.filter((f) => canUseForm(f, role));
 export const OTHER = 'Other';
 
 /**
