@@ -1,9 +1,25 @@
 // Renders a form definition. The same component fills a draft and shows the signed-out preview.
 import { useEffect, useRef, useState } from 'react';
-import { OTHER, OTHER_STREET, STREETS, isRequired, isVisible, type Answers, type Field, type FormDef, type GeoFix, type PhotoAnswer } from '@shared/forms';
+import {
+  HOUSE_NEAR_M,
+  MIXED,
+  NEW_HOUSE,
+  OTHER,
+  OTHER_STREET,
+  STREETS,
+  isRequired,
+  isVisible,
+  type Answers,
+  type Field,
+  type FormDef,
+  type GeoFix,
+  type HouseAnswer,
+  type PhotoAnswer,
+} from '@shared/forms';
+import type { HouseSummary } from '@shared/schemas';
 import { Camera } from './camera';
 import { isDraftPhoto, type DraftPhoto } from './drafts';
-import { getFix, mapLink } from './lib';
+import { call, errorMessage, fmtDate, getFix, mapLink } from './lib';
 import { Photo } from './ui';
 
 /** A photo already saved on a report: in the trace bucket, or a Google Drive link from the old form. */
@@ -155,6 +171,78 @@ function StreetField({ value, ward, set, disabled }: { value: string; ward?: str
   );
 }
 
+/** One line of a house's history, e.g. "4 visits · mixed 3× · awareness 2× · penalty 1×". */
+export function houseHistory(h: Pick<HouseSummary, 'visits' | 'mixedCount' | 'awarenessCount' | 'penaltyCount' | 'lastVisit'>) {
+  if (!h.visits) return 'No reports yet';
+  const last = h.lastVisit ? ` · last ${fmtDate(h.lastVisit.date)}: ${h.lastVisit.waste === MIXED ? 'mixed' : 'segregated'}` : '';
+  return `${h.visits} visit${h.visits === 1 ? '' : 's'} · mixed ${h.mixedCount}× · awareness ${h.awarenessCount}× · penalty ${h.penaltyCount}×${last}`;
+}
+
+/**
+ * Picks a registered house within HOUSE_NEAR_M of the report's location, or "New house". Looks
+ * houses up through the server, which leaves out phone numbers; offline, a new house can still be added.
+ */
+function HouseField({ value, fix, ward, set, disabled }: { value: unknown; fix?: GeoFix; ward?: string; set: (v: HouseAnswer) => void; disabled?: boolean }) {
+  const picked = value as HouseAnswer | undefined;
+  const [state, setState] = useState<{ houses?: HouseSummary[]; error?: string; busy?: boolean }>({});
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!fix || !ward) return setState({});
+    let live = true;
+    setState({ busy: true });
+    call<{ houses: HouseSummary[] }>('NearbyHouses', { ward, lat: fix.lat, lng: fix.lng }).then(
+      (r) => live && setState({ houses: r.houses }),
+      (e) => live && setState({ error: errorMessage(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [fix?.lat, fix?.lng, ward, n]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const houses = state.houses ?? [];
+  // A house picked earlier stays listed even if the location moved since.
+  const shown = picked && picked.id !== NEW_HOUSE && !houses.some((h) => h.id === picked.id) ? [{ id: picked.id, label: picked.label ?? 'Picked house' } as HouseSummary, ...houses] : houses;
+  return (
+    <div className="houses" role="radiogroup">
+      {!fix ? <p className="muted">Capture the location above to see houses already registered here.</p> : null}
+      {state.busy ? <p className="muted">Looking for houses within {HOUSE_NEAR_M} m…</p> : null}
+      {state.error ? (
+        <p className="warn">
+          Could not look up houses nearby. {state.error}{' '}
+          <button type="button" onClick={() => setN((x) => x + 1)}>
+            Try again
+          </button>
+        </p>
+      ) : null}
+      {fix && state.houses && !houses.length ? <p className="muted">No houses registered within {HOUSE_NEAR_M} m. Add it as a new house.</p> : null}
+      {shown.map((h) => (
+        <label key={h.id} className={`check house${picked?.id === h.id ? ' on' : ''}`}>
+          <input type="radio" name="house" disabled={disabled} checked={picked?.id === h.id} onChange={() => set({ id: h.id, label: h.label })} />
+          <span>
+            <b>{h.label}</b>
+            {h.m != null ? <span className="muted"> · {h.m} m away</span> : null}
+            <br />
+            <span className="muted small">
+              {[h.buildingType, h.families && `${h.families} famil${h.families === 1 ? 'y' : 'ies'}`].filter(Boolean).join(', ')}
+              {h.buildingType || h.families ? <br /> : null}
+              {h.visits != null ? houseHistory(h) : ''}
+            </span>
+            {h.mixedCount >= 2 ? <span className="chip warn-chip">Repeat mixed</span> : null}
+          </span>
+        </label>
+      ))}
+      <label className={`check house${picked?.id === NEW_HOUSE ? ' on' : ''}`}>
+        <input type="radio" name="house" disabled={disabled} checked={picked?.id === NEW_HOUSE} onChange={() => set({ id: NEW_HOUSE })} />
+        <span>
+          <b>➕ New house</b>
+          <br />
+          <span className="muted small">Not in the list: add its details below.</span>
+        </span>
+      </label>
+    </div>
+  );
+}
+
 interface InputProps {
   field: Exclude<Field, { type: 'section' }>;
   answers: Answers;
@@ -244,6 +332,8 @@ function Input({ field, answers, set, disabled, ward, autoLocate }: InputProps) 
     }
     case 'photo':
       return <PhotoField field={field} value={value} disabled={disabled} set={(v) => set(field.id, v)} />;
+    case 'house':
+      return <HouseField value={value} fix={answers[field.near] as GeoFix | undefined} ward={ward} disabled={disabled} set={(v) => set(field.id, v)} />;
     case 'location':
       return <LocationField value={value} disabled={disabled} auto={autoLocate} set={(v) => set(field.id, v)} />;
   }

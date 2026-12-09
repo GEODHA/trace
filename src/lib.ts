@@ -14,6 +14,7 @@ import {
   type BlackspotDoc,
   type DailyEntryDoc,
   type GeoPoint,
+  type HouseDoc,
   type HouseholdDoc,
   profileCanComplete,
   type ProfileDoc,
@@ -123,6 +124,8 @@ export const load = {
   /** Commercial survey entries for a ward, shared with approved supervisors to complete (canComplete). */
   commercial: (ward: string) => list<ReportDoc>('trace_reports', where('formId', '==', 'commercial-generator'), where('ward', '==', ward)),
   report: (id: string) => getOne<ReportDoc>('trace_reports', id),
+  /** Houses tracked by the Mixed Waste Report (admins only, see firestore.rules). */
+  houses: () => list<HouseDoc>('trace_houses'),
   myReports: () => list<ReportDoc>('trace_reports', where('submittedBy', '==', auth.currentUser!.uid), orderBy('submittedAt', 'desc'), limit(30)),
   reports: (from: string, to: string) =>
     list<ReportDoc>('trace_reports', ...range(from, to)).then((r) => r.sort((a, b) => (b.submittedAt?.seconds ?? 0) - (a.submittedAt?.seconds ?? 0))),
@@ -178,6 +181,24 @@ export function toast(message: string) {
   document.body.append(el);
   setTimeout(() => el.remove(), 3200);
 }
+
+/** The vehicle a person reported from last, to prefill the next report on this phone. */
+export const lastVehicle = {
+  get: () => {
+    try {
+      return localStorage.getItem('trace.lastVehicle') ?? '';
+    } catch {
+      return '';
+    }
+  },
+  set: (v: unknown) => {
+    try {
+      if (typeof v === 'string' && v) localStorage.setItem('trace.lastVehicle', v);
+    } catch {
+      // Private mode: nothing to remember.
+    }
+  },
+};
 
 // ---------- Location, photos, geocoding ----------
 

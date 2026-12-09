@@ -276,3 +276,64 @@ export type ReportDoc = Doc<{
   submittedByEmail: string | null;
   submittedAt: { seconds: number } | null;
 }>;
+
+// ---------- House registry: houses tracked by the Mixed Waste Report ----------
+
+export const nearbyHousesInputSchema = z.object({
+  ward: z.enum(WARD_IDS, 'Choose the ward'),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+});
+
+/** What the house picker shows for a house: no phone numbers, since any field user may look. */
+export interface HouseSummary {
+  id: string;
+  label: string;
+  /** Metres from the report's location. */
+  m: number;
+  buildingType: string | null;
+  families: number | null;
+  address: string | null;
+  visits: number;
+  mixedCount: number;
+  awarenessCount: number;
+  penaltyCount: number;
+  lastVisit: { date: string; waste: string } | null;
+}
+
+/**
+ * A house in `trace_houses`. Registered from a Mixed Waste Report's "New house" details, or from
+ * a Survey of Building Owners the first time a report picks it (id `bo_<report id>`). Every report
+ * on it adds to its counts.
+ */
+export type HouseDoc = Doc<{
+  ward: WardId;
+  location: GeoPoint | null;
+  label: string;
+  buildingType: string | null;
+  families: number | null;
+  bbmpCode: string | null;
+  address: string | null;
+  ownerName: string | null;
+  ownerMobile: string | null;
+  citizenName: string | null;
+  citizenMobile: string | null;
+  source: 'waste-violation' | 'building-owner';
+  sourceReportId: string;
+  visits: number;
+  mixedCount: number;
+  segregatedCount: number;
+  awarenessCount: number;
+  penaltyCount: number;
+  penaltyTotal: number;
+  lastVisit: { date: string; waste: string; reportId: string; byName: string } | null;
+  createdBy: string;
+}>;
+
+/** A house's name in lists: owner, BBMP code or the start of the address. */
+export function houseLabel(h: { ownerName?: unknown; bbmpCode?: unknown; address?: unknown }) {
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  const address = str(h.address);
+  const parts = [str(h.ownerName), str(h.bbmpCode), address && (address.length > 60 ? `${address.slice(0, 57)}…` : address)].filter(Boolean);
+  return parts.length ? parts.join(' · ') : 'House (no details)';
+}

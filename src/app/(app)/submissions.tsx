@@ -1,7 +1,7 @@
 import { getDownloadURL, ref } from 'firebase/storage';
 import { useState } from 'react';
 import { FORMS, answerText, formById, missingLabels, type PhotoAnswer } from '@shared/forms';
-import { ORGANIZATIONS, PROFILE_ROLE_LABELS, WARDS, addDays, istDateString, wardName, type ReportDoc } from '@shared/schemas';
+import { ORGANIZATIONS, PROFILE_ROLE_LABELS, WARDS, addDays, istDateString, wardName, type HouseDoc, type ReportDoc } from '@shared/schemas';
 import { downloadCsv, fmtDate, load, mapLink, storage, toast, useAction, useLoad } from '@/lib';
 import { MAP_COLORS, MapView, Photo, Wait, type MapPoint } from '@/ui';
 
@@ -18,6 +18,7 @@ export default function Submissions() {
   const [open, setOpen] = useState<string | null>(null);
   const q = useLoad(() => load.reports(from, to), [from, to]);
   const exporting = useAction();
+  const houses = useLoad(load.houses, []);
 
   if (!q.data) return <Wait error={q.error} />;
   const rows = q.data.filter((r) => (!formId || r.formId === formId) && (!ward || r.ward === ward) && (!org || r.organization === org));
@@ -152,6 +153,8 @@ export default function Submissions() {
         {exporting.error ? <p className="error">{exporting.error}</p> : null}
       </section>
 
+      <Houses list={(houses.data ?? []).filter((h) => !ward || h.ward === ward)} error={houses.error} />
+
       <section>
         <h2>Map</h2>
         <MapView points={points} />
@@ -218,5 +221,94 @@ export default function Submissions() {
         )}
       </section>
     </>
+  );
+}
+
+/** Houses from the Mixed Waste Report, repeat mixers first, with their awareness and penalty counts. */
+function Houses({ list, error }: { list: HouseDoc[]; error?: unknown }) {
+  const [all, setAll] = useState(false);
+  if (error) return <Wait error={error} />;
+  if (!list.length) return null;
+  const rows = [...list].sort((a, b) => b.mixedCount - a.mixedCount || b.visits - a.visits || a.label.localeCompare(b.label));
+  const repeat = rows.filter((h) => h.mixedCount >= 2).length;
+  const exportCsv = () =>
+    downloadCsv(
+      `houses_${istDateString()}.csv`,
+      ['House id', 'Name', 'Ward', 'Building type', 'Families / flats', 'BBMP code', 'Address', 'Owner', 'Owner mobile', 'Resident', 'Resident mobile', 'Latitude', 'Longitude', 'Visits', 'Mixed', 'Segregated', 'Awareness done', 'Penalties', 'Penalty total (₹)', 'Last visit', 'Last waste', 'Last reported by', 'Registered from'],
+      rows.map((h) => [
+        h.id,
+        h.label,
+        wardName(h.ward),
+        h.buildingType,
+        h.families,
+        h.bbmpCode,
+        h.address,
+        h.ownerName,
+        h.ownerMobile,
+        h.citizenName,
+        h.citizenMobile,
+        h.location?.lat,
+        h.location?.lng,
+        h.visits,
+        h.mixedCount,
+        h.segregatedCount,
+        h.awarenessCount,
+        h.penaltyCount,
+        h.penaltyTotal,
+        h.lastVisit?.date,
+        h.lastVisit?.waste,
+        h.lastVisit?.byName,
+        h.source === 'building-owner' ? 'Survey of Building Owners' : 'Mixed Waste Report',
+      ]),
+    );
+  return (
+    <section>
+      <h2>Houses ({rows.length})</h2>
+      <p className="muted">
+        All time, from the Mixed Waste Report. {repeat ? `${repeat} house${repeat === 1 ? ' has' : 's have'} given mixed waste more than once.` : ''}
+      </p>
+      <div className="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>House</th>
+              <th>Ward</th>
+              <th>Building</th>
+              <th>Visits</th>
+              <th>Mixed</th>
+              <th>Awareness</th>
+              <th>Penalties</th>
+              <th>Last visit</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(all ? rows : rows.slice(0, 25)).map((h) => (
+              <tr key={h.id}>
+                <td>
+                  {h.location ? (
+                    <a href={mapLink(h.location)} target="_blank" rel="noopener noreferrer">
+                      {h.label}
+                    </a>
+                  ) : (
+                    h.label
+                  )}
+                </td>
+                <td>{wardName(h.ward)}</td>
+                <td>{[h.buildingType, h.families && `${h.families} families`].filter(Boolean).join(', ')}</td>
+                <td>{h.visits}</td>
+                <td className={h.mixedCount >= 2 ? 'warn' : ''}>{h.mixedCount}</td>
+                <td>{h.awarenessCount}</td>
+                <td>{h.penaltyCount ? `${h.penaltyCount}${h.penaltyTotal ? ` (₹${h.penaltyTotal.toLocaleString('en-IN')})` : ''}` : 0}</td>
+                <td>{h.lastVisit ? `${fmtDate(h.lastVisit.date)}, ${h.lastVisit.waste === 'Mixed waste' ? 'mixed' : 'segregated'}` : ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="row" style={{ marginTop: 12 }}>
+        {rows.length > 25 && !all ? <button onClick={() => setAll(true)}>Show all {rows.length}</button> : null}
+        <button onClick={exportCsv}>Export houses CSV</button>
+      </div>
+    </section>
   );
 }

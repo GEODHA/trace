@@ -41,6 +41,11 @@ export type Field =
   | (Base & { type: 'location' })
   /** A street picked from the ward's list (STREETS), or typed when the ward has none or it is missing. */
   | (Base & { type: 'street' })
+  /**
+   * A house from the registry, found near the report's location (`near` names the location field),
+   * or NEW_HOUSE to register one with the fields shown for it. The answer is a HouseAnswer.
+   */
+  | (Base & { type: 'house'; near: string })
   | { type: 'section'; id: string; label: string; help?: string; showIf?: Base['showIf'] };
 
 export interface FormDef {
@@ -56,6 +61,15 @@ export interface FormDef {
 }
 
 export type Answers = Record<string, unknown>;
+
+/** The answer to a `house` field: a registered house's id (and its name, for display), or NEW_HOUSE. */
+export interface HouseAnswer {
+  id: string;
+  label?: string;
+}
+export const NEW_HOUSE = 'new';
+/** Houses this close to the report's location are offered to pick from. */
+export const HOUSE_NEAR_M = 50;
 
 
 /** Streets per ward, in the order they are walked. Wards without a list get a text box. */
@@ -82,6 +96,9 @@ export const KNOWN_VENDORS = ['Ambrish', 'Naveen', 'Viji'];
 export const DONT_KNOW = "Don't know";
 export const RESIDENTIAL = 'Apartment / PG / residential';
 const PRIVATE = 'Private vendor';
+export const MIXED = 'Mixed waste';
+export const SEGREGATED = 'Segregated';
+const NEW = { field: 'house', is: NEW_HOUSE };
 
 export const FORMS: FormDef[] = [
   {
@@ -211,6 +228,48 @@ export const FORMS: FormDef[] = [
       { id: 'photo', type: 'photo', label: 'Photo of the building (optional)', max: 1 },
     ],
   },
+  {
+    id: 'waste-violation',
+    version: 1,
+    title: 'Mixed Waste Report',
+    description: 'Record whether a house gave mixed or segregated waste, with awareness and penalties, to see who keeps mixing.',
+    fields: [
+      { id: 'location', type: 'location', label: 'Location', help: 'Taken from your phone. Stand at the gate.', required: true },
+      {
+        id: 'house',
+        type: 'house',
+        near: 'location',
+        label: 'House / building',
+        help: `Houses already registered within ${HOUSE_NEAR_M} m are listed. Pick one, or add a new one.`,
+        required: true,
+      },
+      { id: 'newHouse', type: 'section', label: 'New house details', showIf: NEW },
+      {
+        id: 'buildingType',
+        type: 'choice',
+        label: 'Type of building',
+        required: true,
+        options: ['Independent house', 'Multi-storey building', 'Apartment complex', 'Shop / commercial', 'Mixed use (shops and homes)'],
+        showIf: NEW,
+      },
+      { id: 'families', type: 'number', label: 'Number of families / flats', required: true, min: 1, max: 5000, showIf: NEW },
+      { id: 'bbmpCode', type: 'text', label: 'BBMP code with marking number', showIf: NEW },
+      { id: 'address', type: 'textarea', label: 'Site number with address', required: true, placeholder: '#1234/4th Main, 1st Cross, Balaji Layout', showIf: NEW },
+      { id: 'ownerName', type: 'text', label: 'Building owner name', showIf: NEW },
+      { id: 'ownerMobile', type: 'phone', label: 'Building owner mobile number', showIf: NEW },
+      { id: 'citizenName', type: 'text', label: 'Resident name', showIf: NEW },
+      { id: 'citizenMobile', type: 'phone', label: 'Resident mobile number', showIf: NEW },
+      { id: 'buildingPhoto', type: 'photo', label: 'Photo of the building (optional)', max: 1, showIf: NEW },
+      { id: 'visit', type: 'section', label: "Today's visit" },
+      { id: 'waste', type: 'choice', label: 'Waste given today', required: true, options: [MIXED, SEGREGATED] },
+      { id: 'wastePhoto', type: 'photo', label: 'Photo of the mixed waste (optional)', max: 2, showIf: { field: 'waste', is: MIXED } },
+      { id: 'awareness', type: 'choice', label: 'Awareness done today?', required: true, options: ['Yes', 'No'] },
+      { id: 'penalty', type: 'choice', label: 'Penalty imposed today?', required: true, options: ['Yes', 'No'], showIf: { field: 'waste', is: MIXED } },
+      { id: 'penaltyAmount', type: 'number', label: 'Penalty amount', unit: '₹', min: 0, max: 1_000_000, showIf: { field: 'penalty', is: 'Yes' } },
+      { id: 'vehicleNumber', type: 'select', label: 'Vehicle number', required: true, options: DEFAULT_VEHICLE_NUMBERS },
+      { id: 'remarks', type: 'textarea', label: 'Remarks', placeholder: 'E.g. owner refuses to segregate and says they know a local leader' },
+    ],
+  },
 ];
 
 export const formById = (id: string) => FORMS.find((f) => f.id === id);
@@ -225,7 +284,9 @@ export function isVisible(field: Field, answers: Answers, form: FormDef): boolea
 }
 
 const matches = (cond: { field: string; is: string | string[] }, answers: Answers) => {
-  const value = answers[cond.field];
+  const raw = answers[cond.field];
+  // A house answer matches by its id (NEW_HOUSE or a house).
+  const value = raw && typeof raw === 'object' && !Array.isArray(raw) && 'id' in raw ? (raw as HouseAnswer).id : raw;
   const wanted = ([] as string[]).concat(cond.is);
   return Array.isArray(value) ? value.some((v) => wanted.includes(String(v))) : wanted.includes(String(value ?? ''));
 };
@@ -257,7 +318,8 @@ export function validateAnswers(form: FormDef, answers: Answers) {
     if (typeof value === 'string') value = value.trim();
     if (blank(value)) {
       if (isRequired(field, answers)) {
-        errors[field.id] = field.type === 'photo' ? 'Take at least one photo' : field.type === 'location' ? 'Capture the location' : 'This is required';
+        errors[field.id] =
+          field.type === 'photo' ? 'Take at least one photo' : field.type === 'location' ? 'Capture the location' : field.type === 'house' ? 'Pick a house, or add a new one' : 'This is required';
         missing.push(field.id);
       }
       continue;
@@ -321,6 +383,12 @@ export function validateAnswers(form: FormDef, answers: Answers) {
           });
         break;
       }
+      case 'house': {
+        const id = (value as HouseAnswer)?.id;
+        if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(id)) fail('Pick a house, or add a new one');
+        else clean[field.id] = id === NEW_HOUSE ? { id } : { id, ...(typeof (value as HouseAnswer).label === 'string' ? { label: (value as HouseAnswer).label!.slice(0, 300) } : {}) };
+        break;
+      }
       case 'location':
         if (!isFix(value)) fail('Capture the location');
         else clean[field.id] = { lat: value.lat, lng: value.lng, accuracyM: value.accuracyM ?? null };
@@ -349,6 +417,7 @@ export function answerText(field: Field, answers: Answers): string {
   if (v == null || field.type === 'section') return '';
   if (field.type === 'photo') return `${(v as unknown[]).length} photo(s)`;
   if (field.type === 'location') return `${(v as GeoFix).lat.toFixed(6)}, ${(v as GeoFix).lng.toFixed(6)}`;
+  if (field.type === 'house') return (v as HouseAnswer).id === NEW_HOUSE ? 'New house' : ((v as HouseAnswer).label ?? (v as HouseAnswer).id);
   const other = answers[`${field.id}__other`];
   const list = Array.isArray(v) ? v.map(String) : [String(v)];
   return list.map((x) => (x === OTHER && other ? `Other: ${other}` : x)).join('; ');

@@ -2,7 +2,7 @@ import { Link, router } from 'expo-router';
 import { FORMS, formById, validateAnswers } from '@shared/forms';
 import { wardName } from '@shared/schemas';
 import { drafts } from '@/drafts';
-import { fmtDate, load, useAuth, useLoad } from '@/lib';
+import { fmtDate, lastVehicle, load, useAuth, useLoad } from '@/lib';
 import { AccessNotes } from '@/profile';
 import { Wait } from '@/ui';
 
@@ -26,6 +26,8 @@ export default function ReportHome() {
     const draft = drafts.create(user!.uid, formId, profile.ward);
     // A link worker filling the building survey is the link worker on it.
     if (formId === 'building-owner' && profile.role === 'link_worker') draft.answers.linkWorker = profile.name;
+    // Crews use the same vehicle every day.
+    if (formId === 'waste-violation' && lastVehicle.get()) draft.answers.vehicleNumber = lastVehicle.get();
     await drafts.put(draft);
     router.push({ pathname: '/report/[id]', params: { id: draft.id } });
   };

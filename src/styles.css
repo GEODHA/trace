@@ -87,6 +87,11 @@ fieldset.options legend { font-weight: 500; margin-bottom: 4px; padding: 0; }
 .options { display: grid; gap: 8px; }
 .options .check { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
 .options input[type='radio'], .options input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--accent); }
+/* House picker (Mixed Waste Report): large tap targets, the chosen house highlighted. */
+.houses { display: grid; gap: 8px; }
+.houses .house { align-items: flex-start; padding: 12px; border: 1px solid var(--border); border-radius: 10px; min-height: 48px; }
+.houses .house.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.houses .house input { width: 20px; height: 20px; margin-top: 2px; flex: none; accent-color: var(--accent); }
 .fields { display: grid; gap: 18px; }
 .field { display: grid; gap: 6px; }
 .field-label { font-weight: 600; }

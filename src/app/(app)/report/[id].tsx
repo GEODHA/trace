@@ -4,7 +4,7 @@ import { distanceM, formById, missingLabels, validateAnswers, type GeoFix } from
 import { WARDS, type ReportDoc, type WardId } from '@shared/schemas';
 import { drafts, submitDraft, type Draft } from '@/drafts';
 import { FormFields } from '@/form';
-import { errorMessage, load, toast, useAuth } from '@/lib';
+import { errorMessage, lastVehicle, load, toast, useAuth } from '@/lib';
 import { Err, Wait } from '@/ui';
 
 /** Entries this close to a new one are probably the same place. */
@@ -116,6 +116,7 @@ export default function FillReport() {
     try {
       await drafts.put(draft);
       await submitDraft(draft, setProgress);
+      lastVehicle.set(draft.answers.vehicleNumber);
       latest.current = null;
       toast(editing ? 'Update saved' : 'Report submitted');
       router.replace(back);

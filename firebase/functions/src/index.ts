@@ -458,8 +458,7 @@ export const traceSubmitReport = signedIn(s.submitReportInputSchema, async ({ ui
   const photos = await checkPhotos(form, clean, uid, data.clientId);
 
   const ref = db.doc(`trace_reports/${uid}_${data.clientId}`);
-  try {
-    await ref.create({
+  const report = {
       formId: form.id,
       formVersion: form.version,
       formTitle: form.title,
@@ -477,13 +476,135 @@ export const traceSubmitReport = signedIn(s.submitReportInputSchema, async ({ ui
       submittedByName: profile.name,
       submittedByEmail: email,
       submittedAt: now(),
-    });
+  };
+  if (form.id === 'waste-violation') return submitViolation(ref, report, clean, uid);
+  try {
+    await ref.create(report);
   } catch (e) {
     // Already saved by an earlier attempt whose reply was lost: report success again.
     if ((e as { code?: number }).code !== 6) throw e;
   }
   return { id: ref.id };
 });
+
+// ---------- House registry (Mixed Waste Report) ----------
+
+const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+const fixOf = (v: unknown) => (v && typeof v === 'object' && 'lat' in v ? { lat: (v as forms.GeoFix).lat, lng: (v as forms.GeoFix).lng, accuracyM: (v as forms.GeoFix).accuracyM ?? null } : null);
+
+/** House details taken from answers: the report's "New house" fields, or a building survey's. */
+function houseDetails(answers: forms.Answers) {
+  const details = {
+    buildingType: str(answers.buildingType),
+    families: typeof answers.families === 'number' ? answers.families : null,
+    bbmpCode: str(answers.bbmpCode),
+    address: str(answers.address),
+    ownerName: str(answers.ownerName),
+    ownerMobile: str(answers.ownerMobile),
+    citizenName: str(answers.citizenName),
+    citizenMobile: str(answers.citizenMobile),
+  };
+  return { ...details, label: s.houseLabel(details) };
+}
+
+/**
+ * Houses registered near a point in a ward, closest first, for the house picker. Building surveys
+ * not yet tracked are offered as `bo_<report id>`. Returns no phone numbers.
+ */
+export const traceNearbyHouses = signedIn(s.nearbyHousesInputSchema, async ({ uid, data }) => {
+  if (!(await db.doc(`trace_profiles/${uid}`).get()).exists) fail('failed-precondition', 'Set up your profile first.');
+  const [houses, surveys] = await Promise.all([
+    db.collection('trace_houses').where('ward', '==', data.ward).get(),
+    db.collection('trace_reports').where('formId', '==', 'building-owner').where('ward', '==', data.ward).get(),
+  ]);
+  const here = { lat: data.lat, lng: data.lng, accuracyM: null };
+  const out: s.HouseSummary[] = [];
+  const add = (id: string, h: Partial<s.HouseDoc>) => {
+    if (!h.location) return;
+    const m = Math.round(forms.distanceM(here, h.location));
+    if (m > forms.HOUSE_NEAR_M) return;
+    out.push({
+      id,
+      label: h.label ?? s.houseLabel(h),
+      m,
+      buildingType: h.buildingType ?? null,
+      families: h.families ?? null,
+      address: h.address ?? null,
+      visits: h.visits ?? 0,
+      mixedCount: h.mixedCount ?? 0,
+      awarenessCount: h.awarenessCount ?? 0,
+      penaltyCount: h.penaltyCount ?? 0,
+      lastVisit: h.lastVisit ? { date: h.lastVisit.date, waste: h.lastVisit.waste } : null,
+    });
+  };
+  const tracked = new Set(houses.docs.map((d) => d.id));
+  houses.docs.forEach((d) => add(d.id, d.data() as s.HouseDoc));
+  surveys.docs.forEach((d) => {
+    if (tracked.has(`bo_${d.id}`)) return;
+    const r = d.data() as s.ReportDoc;
+    add(`bo_${d.id}`, { ...houseDetails(r.answers), location: r.location });
+  });
+  return { houses: out.sort((a, b) => a.m - b.m).slice(0, 8) };
+});
+
+/**
+ * Saves a Mixed Waste Report and adds it to its house's counts, registering the house first when
+ * it is new or comes from a building survey. One transaction, so a retried draft counts once.
+ */
+async function submitViolation(ref: FirebaseFirestore.DocumentReference, report: Record<string, unknown>, clean: forms.Answers, uid: string) {
+  const pick = clean.house as forms.HouseAnswer;
+  const isNew = pick.id === forms.NEW_HOUSE;
+  const houseRef = db.doc(`trace_houses/${isNew ? ref.id : pick.id}`);
+  const surveyRef = pick.id.startsWith('bo_') ? db.doc(`trace_reports/${pick.id.slice(3)}`) : null;
+  const mixed = clean.waste === forms.MIXED;
+  const penalty = clean.penalty === 'Yes';
+
+  await db.runTransaction(async (tx) => {
+    const [saved, house, survey] = await Promise.all([tx.get(ref), tx.get(houseRef), surveyRef ? tx.get(surveyRef) : null]);
+    // Already saved by an earlier attempt whose reply was lost.
+    if (saved.exists) return;
+    let label: string;
+    if (house.exists) label = (house.data() as s.HouseDoc).label;
+    else {
+      const from = isNew ? { formId: 'waste-violation', answers: clean, location: report.location as s.GeoPoint | null } : (survey?.data() as s.ReportDoc | undefined);
+      if (!from || (!isNew && from.formId !== 'building-owner')) fail('not-found', 'This house is no longer registered. Pick it again or add it as new.');
+      const details = houseDetails(from.answers);
+      label = details.label;
+      tx.create(houseRef, {
+        ...details,
+        ward: report.ward,
+        location: isNew ? report.location : (from.location ?? fixOf(from.answers.location)),
+        source: isNew ? 'waste-violation' : 'building-owner',
+        sourceReportId: isNew ? ref.id : surveyRef!.id,
+        visits: 0,
+        mixedCount: 0,
+        segregatedCount: 0,
+        awarenessCount: 0,
+        penaltyCount: 0,
+        penaltyTotal: 0,
+        lastVisit: null,
+        createdBy: uid,
+        createdAt: now(),
+      });
+    }
+    tx.set(
+      houseRef,
+      {
+        visits: FieldValue.increment(1),
+        mixedCount: FieldValue.increment(mixed ? 1 : 0),
+        segregatedCount: FieldValue.increment(mixed ? 0 : 1),
+        awarenessCount: FieldValue.increment(clean.awareness === 'Yes' ? 1 : 0),
+        penaltyCount: FieldValue.increment(penalty ? 1 : 0),
+        penaltyTotal: FieldValue.increment(penalty && typeof clean.penaltyAmount === 'number' ? clean.penaltyAmount : 0),
+        lastVisit: { date: report.date, waste: clean.waste, reportId: ref.id, byName: report.submittedByName },
+        updatedAt: now(),
+      },
+      { merge: true },
+    );
+    tx.create(ref, { ...report, title: label, houseId: houseRef.id, answers: { ...clean, house: { id: houseRef.id, label } } });
+  });
+  return { id: ref.id, houseId: houseRef.id };
+}
 
 /**
  * Completes or corrects a submitted report (forms marked `editable`). Questions may still be left

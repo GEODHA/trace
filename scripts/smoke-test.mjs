@@ -518,6 +518,71 @@ if (xlsx) {
   check('an imported entry is completed, keeping its Drive photo', !fixed.missing.includes('vendorName') && after?.answers.shopPhoto?.[0]?.url === legacy.answers.shopPhoto[0].url);
 }
 
+// ---- Mixed Waste Report and the house registry ----
+const traceHouses = adminFirestore(adminApp, 'trace').collection('trace_houses');
+const houseOf = async (id) => (await traceHouses.doc(id).get()).data();
+const violation = (c, answers, id = clientId(), ward = '174') => c.call('traceSubmitReport', { formId: 'waste-violation', clientId: id, ward, startedAt: Date.now(), answers });
+const nearby = (c, where, ward = '174') => c.call('traceNearbyHouses', { ward, lat: where.lat, lng: where.lng }).then((r) => r.houses);
+const spot = { lat: 12.92, lng: 77.65, accuracyM: 6 };
+const nearSpot = { lat: 12.92005, lng: 77.65003, accuracyM: 6 }; // about 6 m away
+const vehicleNumber = 'KA 03 AG 3182';
+const newHouse = {
+  location: spot,
+  house: { id: 'new' },
+  buildingType: 'Multi-storey building',
+  families: 6,
+  address: '#12, 3rd Cross, HSR',
+  ownerName: 'Ramesh K',
+  ownerMobile: '9876543210',
+  waste: 'Mixed waste',
+  awareness: 'Yes',
+  penalty: 'No',
+  vehicleNumber,
+};
+await expectError('a new house needs its address', violation(field2, { ...newHouse, address: '' }), /address/i);
+await expectError('a house must be picked or added', violation(field2, { ...newHouse, house: undefined }), /house/i);
+await expectError('a new house needs its number of families', violation(field2, { ...newHouse, families: undefined }), /families/i);
+const vDraft = clientId();
+const v1 = await violation(field2, newHouse, vDraft);
+const v1again = await violation(field2, newHouse, vDraft);
+let regHouse = await houseOf(v1.houseId);
+check('a report on a new house registers it', regHouse?.label === 'Ramesh K · #12, 3rd Cross, HSR' && regHouse.families === 6 && regHouse.ownerMobile === '9876543210' && regHouse.ward === '174');
+check('the report counts once, even when resent', v1again.id === v1.id && regHouse?.visits === 1 && regHouse.mixedCount === 1 && regHouse.awarenessCount === 1 && regHouse.penaltyCount === 0);
+const v1doc = (await getDoc(doc(field2.db, 'trace_reports', v1.id))).data();
+check('the report names its house', v1doc?.houseId === v1.houseId && v1doc?.title === regHouse.label && v1doc?.answers.house.label === regHouse.label);
+
+const found = await nearby(field, nearSpot);
+const listed = found.find((x) => x.id === v1.houseId);
+check('another field user finds the house nearby, with its history', listed?.m <= 10 && listed.visits === 1 && listed.mixedCount === 1 && listed.families === 6);
+check('the nearby list leaves out phone numbers', !JSON.stringify(found).includes('9876543210'));
+check('houses farther than 50 m are not offered', !(await nearby(field, { lat: 12.93, lng: 77.65 })).some((x) => x.id === v1.houseId));
+check('houses in another ward are not offered', !(await nearby(field, nearSpot, '175')).some((x) => x.id === v1.houseId));
+await expectError('looking up houses needs a profile', nobody.call('traceNearbyHouses', { ward: '174', lat: spot.lat, lng: spot.lng }), /profile/);
+
+const v2 = await violation(field, { location: nearSpot, house: { id: v1.houseId, label: 'x' }, waste: 'Mixed waste', awareness: 'Yes', penalty: 'Yes', penaltyAmount: 500, vehicleNumber, ownerName: 'Ignored' });
+regHouse = await houseOf(v1.houseId);
+check(
+  'a report on a registered house adds to its counts',
+  v2.houseId === v1.houseId && regHouse.visits === 2 && regHouse.mixedCount === 2 && regHouse.awarenessCount === 2 && regHouse.penaltyCount === 1 && regHouse.penaltyTotal === 500 && regHouse.lastVisit.byName === 'Field One',
+);
+const v2doc = (await getDoc(doc(field.db, 'trace_reports', v2.id))).data();
+check('new-house details are not saved for a registered house', v2doc?.answers.ownerName === undefined && v2doc?.answers.house.label === regHouse.label);
+await violation(field, { location: nearSpot, house: { id: v1.houseId }, waste: 'Segregated', awareness: 'No', penalty: 'Yes', penaltyAmount: 100, vehicleNumber });
+regHouse = await houseOf(v1.houseId);
+check('segregated waste is counted, and a penalty only goes with mixed waste', regHouse.visits === 3 && regHouse.segregatedCount === 1 && regHouse.penaltyCount === 1 && regHouse.lastVisit.waste === 'Segregated');
+await expectError('an unknown house is refused', violation(field, { location: spot, house: { id: 'nope' }, waste: 'Segregated', awareness: 'No', vehicleNumber }), /no longer registered/);
+
+const fromSurvey = `bo_${locked.id}`;
+check('a building survey is offered as a house', (await nearby(field, at, 'gba-131')).some((x) => x.id === fromSurvey));
+await violation(field, { location: at, house: { id: fromSurvey }, waste: 'Mixed waste', awareness: 'No', penalty: 'No', vehicleNumber }, clientId(), 'gba-131');
+const surveyed = await houseOf(fromSurvey);
+check('picking a building survey registers it as a house', surveyed?.source === 'building-owner' && surveyed.sourceReportId === locked.id && surveyed.visits === 1 && surveyed.mixedCount === 1);
+check('a registered survey is offered once', (await nearby(field, at, 'gba-131')).filter((x) => x.id === fromSurvey).length === 1);
+
+check('a field user cannot read the house registry', !(await canRead(getDoc(doc(field.db, 'trace_houses', v1.houseId)))));
+check('a viewer reads the house registry', (await getDoc(doc(viewer.db, 'trace_houses', v1.houseId))).exists());
+check("a field user cannot read someone else's mixed waste report", !(await canRead(getDoc(doc(field.db, 'trace_reports', v1.id)))));
+
 // Removing supervisor access is enforced at once, before the token refreshes.
 await admin.call('traceDecideAdmin', { uid: checker.uid, approve: false, access: 'supervisor' });
 await expectError('a removed supervisor is refused at once by the function', update(report.answers), /approval/);
