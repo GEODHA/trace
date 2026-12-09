@@ -477,7 +477,8 @@ export const traceSubmitReport = signedIn(s.submitReportInputSchema, async ({ ui
       submittedByEmail: email,
       submittedAt: now(),
   };
-  if (form.id === 'waste-violation') return submitViolation(ref, report, clean, uid);
+  // A Mixed Waste Report on a house also adds to that house's counts; a quick report has no house.
+  if (form.id === 'waste-violation' && clean.house) return submitViolation(ref, report, clean, uid);
   try {
     await ref.create(report);
   } catch (e) {

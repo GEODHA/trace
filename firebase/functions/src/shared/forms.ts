@@ -9,6 +9,9 @@ export interface GeoFix {
   lng: number;
   accuracyM: number | null;
 }
+/** Where a location answer came from: a live photo's stamp, the phone's GPS, or a pin on the map. */
+export const LOCATION_SOURCES = ['photo', 'device', 'map'] as const;
+export type LocationAnswer = GeoFix & { source?: (typeof LOCATION_SOURCES)[number] };
 
 /**
  * A photo taken live in the app, stamped with where and when it was taken (`path` in the trace
@@ -33,12 +36,17 @@ interface Base {
   requiredUnless?: { field: string; is: string | string[] };
 }
 export type Field =
-  | (Base & { type: 'text' | 'textarea' | 'phone' | 'date' | 'time'; placeholder?: string })
+  /** geocodeFrom: fill a blank answer with the street address of that location field. */
+  | (Base & { type: 'text' | 'textarea' | 'phone' | 'date' | 'time'; placeholder?: string; geocodeFrom?: string })
   | (Base & { type: 'number'; min?: number; max?: number; unit?: string })
   | (Base & { type: 'choice' | 'select'; options: string[]; other?: boolean })
   | (Base & { type: 'multi'; options: string[]; other?: boolean })
   | (Base & { type: 'photo'; min?: number; max?: number })
-  | (Base & { type: 'location' })
+  /**
+   * fromPhoto: take the location from the first photo of that field when there is none yet.
+   * map: also allow placing a pin on a map (for a poor GPS fix, or a spot seen from across the road).
+   */
+  | (Base & { type: 'location'; fromPhoto?: string; map?: boolean })
   /** A street picked from the ward's list (STREETS), or typed when the ward has none or it is missing. */
   | (Base & { type: 'street' })
   /**
@@ -230,20 +238,52 @@ export const FORMS: FormDef[] = [
   },
   {
     id: 'waste-violation',
-    version: 1,
+    version: 2,
     title: 'Mixed Waste Report',
-    description: 'Record whether a house gave mixed or segregated waste, with awareness and penalties, to see who keeps mixing.',
+    titleField: 'address',
+    description: 'A live photo of the waste and whether it is mixed or segregated is enough. Add the house to track it over visits.',
     fields: [
-      { id: 'location', type: 'location', label: 'Location', help: 'Taken from your phone. Stand at the gate.', required: true },
+      {
+        id: 'wastePhoto',
+        type: 'photo',
+        label: 'Photo of the waste',
+        help: 'Take it live: location and time are stamped on it.',
+        required: true,
+        min: 1,
+        max: 3,
+      },
+      { id: 'waste', type: 'choice', label: 'What is the waste?', required: true, options: [MIXED, SEGREGATED] },
+      {
+        id: 'location',
+        type: 'location',
+        fromPhoto: 'wastePhoto',
+        map: true,
+        label: 'Location',
+        help: 'Taken from the photo. Use your location or the map if it is not where the waste is.',
+        required: true,
+      },
+      {
+        id: 'address',
+        type: 'textarea',
+        geocodeFrom: 'location',
+        label: 'Address / landmark',
+        placeholder: '#1234/4th Main, 1st Cross, Balaji Layout, near the temple',
+        requiredIf: NEW,
+      },
+      {
+        id: 'more',
+        type: 'section',
+        label: 'More details (optional)',
+        help: 'Pick or add the house to count its visits, awareness and penalties over time.',
+      },
       {
         id: 'house',
         type: 'house',
         near: 'location',
         label: 'House / building',
         help: `Houses already registered within ${HOUSE_NEAR_M} m are listed. Pick one, or add a new one.`,
-        required: true,
       },
-      { id: 'newHouse', type: 'section', label: 'New house details', showIf: NEW },
+      { id: 'newHouse', type: 'section', label: 'New house', help: 'The address above is saved with it.', showIf: NEW },
       {
         id: 'buildingType',
         type: 'choice',
@@ -254,19 +294,15 @@ export const FORMS: FormDef[] = [
       },
       { id: 'families', type: 'number', label: 'Number of families / flats', required: true, min: 1, max: 5000, showIf: NEW },
       { id: 'bbmpCode', type: 'text', label: 'BBMP code with marking number', showIf: NEW },
-      { id: 'address', type: 'textarea', label: 'Site number with address', required: true, placeholder: '#1234/4th Main, 1st Cross, Balaji Layout', showIf: NEW },
       { id: 'ownerName', type: 'text', label: 'Building owner name', showIf: NEW },
       { id: 'ownerMobile', type: 'phone', label: 'Building owner mobile number', showIf: NEW },
       { id: 'citizenName', type: 'text', label: 'Resident name', showIf: NEW },
       { id: 'citizenMobile', type: 'phone', label: 'Resident mobile number', showIf: NEW },
-      { id: 'buildingPhoto', type: 'photo', label: 'Photo of the building (optional)', max: 1, showIf: NEW },
-      { id: 'visit', type: 'section', label: "Today's visit" },
-      { id: 'waste', type: 'choice', label: 'Waste given today', required: true, options: [MIXED, SEGREGATED] },
-      { id: 'wastePhoto', type: 'photo', label: 'Photo of the mixed waste (optional)', max: 2, showIf: { field: 'waste', is: MIXED } },
-      { id: 'awareness', type: 'choice', label: 'Awareness done today?', required: true, options: ['Yes', 'No'] },
-      { id: 'penalty', type: 'choice', label: 'Penalty imposed today?', required: true, options: ['Yes', 'No'], showIf: { field: 'waste', is: MIXED } },
+      { id: 'buildingPhoto', type: 'photo', label: 'Photo of the building', max: 1, showIf: NEW },
+      { id: 'awareness', type: 'choice', label: 'Awareness done today?', options: ['Yes', 'No'] },
+      { id: 'penalty', type: 'choice', label: 'Penalty imposed today?', options: ['Yes', 'No'], showIf: { field: 'waste', is: MIXED } },
       { id: 'penaltyAmount', type: 'number', label: 'Penalty amount', unit: '₹', min: 0, max: 1_000_000, showIf: { field: 'penalty', is: 'Yes' } },
-      { id: 'vehicleNumber', type: 'select', label: 'Vehicle number', required: true, options: DEFAULT_VEHICLE_NUMBERS },
+      { id: 'vehicleNumber', type: 'select', label: 'Vehicle number', options: DEFAULT_VEHICLE_NUMBERS },
       { id: 'remarks', type: 'textarea', label: 'Remarks', placeholder: 'E.g. owner refuses to segregate and says they know a local leader' },
     ],
   },
@@ -391,7 +427,10 @@ export function validateAnswers(form: FormDef, answers: Answers) {
       }
       case 'location':
         if (!isFix(value)) fail('Capture the location');
-        else clean[field.id] = { lat: value.lat, lng: value.lng, accuracyM: value.accuracyM ?? null };
+        else {
+          const source = (value as LocationAnswer).source;
+          clean[field.id] = { lat: value.lat, lng: value.lng, accuracyM: value.accuracyM ?? null, ...(source && LOCATION_SOURCES.includes(source) ? { source } : {}) };
+        }
         break;
     }
   }

@@ -521,7 +521,16 @@ if (xlsx) {
 // ---- Mixed Waste Report and the house registry ----
 const traceHouses = adminFirestore(adminApp, 'trace').collection('trace_houses');
 const houseOf = async (id) => (await traceHouses.doc(id).get()).data();
-const violation = (c, answers, id = clientId(), ward = '174') => c.call('traceSubmitReport', { formId: 'waste-violation', clientId: id, ward, startedAt: Date.now(), answers });
+// Every report carries a live photo of the waste, uploaded into the draft's folder (once: uploads cannot be replaced).
+const violation = async (c, answers, id = clientId(), ward = '174') => {
+  if (!('wastePhoto' in answers)) {
+    const path = `reports/${c.uid}/${id}/waste.jpg`;
+    await upload(c, path).catch(() => {});
+    const where = answers.location ?? spot;
+    answers = { wastePhoto: [{ path, lat: where.lat, lng: where.lng, accuracyM: 5, capturedAt: Date.now() }], ...answers };
+  }
+  return c.call('traceSubmitReport', { formId: 'waste-violation', clientId: id, ward, startedAt: Date.now(), answers });
+};
 const nearby = (c, where, ward = '174') => c.call('traceNearbyHouses', { ward, lat: where.lat, lng: where.lng }).then((r) => r.houses);
 const spot = { lat: 12.92, lng: 77.65, accuracyM: 6 };
 const nearSpot = { lat: 12.92005, lng: 77.65003, accuracyM: 6 }; // about 6 m away
@@ -540,8 +549,19 @@ const newHouse = {
   vehicleNumber,
 };
 await expectError('a new house needs its address', violation(field2, { ...newHouse, address: '' }), /address/i);
-await expectError('a house must be picked or added', violation(field2, { ...newHouse, house: undefined }), /house/i);
+const noHouse = await violation(field2, { ...newHouse, house: undefined });
+const noHouseDoc = (await getDoc(doc(field2.db, 'trace_reports', noHouse.id))).data();
+check('without a house, house details are not saved and no house is registered', !noHouse.houseId && noHouseDoc?.answers.ownerName === undefined && noHouseDoc?.answers.families === undefined);
 await expectError('a new house needs its number of families', violation(field2, { ...newHouse, families: undefined }), /families/i);
+// A quick report is a live photo, mixed or segregated, and the location: no house needed.
+const quick = await violation(field2, { location: { ...spot, source: 'map' }, waste: 'Mixed waste' });
+const quickDoc = (await getDoc(doc(field2.db, 'trace_reports', quick.id))).data();
+check('a quick report needs only the photo, the waste and the location', !!quick.id && !quickDoc?.houseId && quickDoc?.answers.wastePhoto?.length === 1);
+check('a location pinned on the map is kept as such', quickDoc?.answers.location?.source === 'map' && quickDoc?.location?.lat === spot.lat);
+check('a quick report with an address is listed by it', (await getDoc(doc(field2.db, 'trace_reports', (await violation(field2, { location: spot, waste: 'Segregated', address: '4th Main, HSR' })).id))).data()?.title === '4th Main, HSR');
+await expectError('a quick report needs a photo of the waste', violation(field2, { location: spot, waste: 'Mixed waste', wastePhoto: [] }), /photo/i);
+await expectError('a quick report says whether the waste is mixed', violation(field2, { location: spot }), /waste/i);
+
 const vDraft = clientId();
 const v1 = await violation(field2, newHouse, vDraft);
 const v1again = await violation(field2, newHouse, vDraft);

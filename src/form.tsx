@@ -1,5 +1,5 @@
 // Renders a form definition. The same component fills a draft and shows the signed-out preview.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   HOUSE_NEAR_M,
   MIXED,
@@ -14,13 +14,14 @@ import {
   type FormDef,
   type GeoFix,
   type HouseAnswer,
+  type LocationAnswer,
   type PhotoAnswer,
 } from '@shared/forms';
 import type { HouseSummary } from '@shared/schemas';
 import { Camera } from './camera';
 import { isDraftPhoto, type DraftPhoto } from './drafts';
-import { call, errorMessage, fmtDate, getFix, mapLink } from './lib';
-import { Photo } from './ui';
+import { call, errorMessage, fmtDate, getFix, mapLink, reverseGeocode } from './lib';
+import { MapPicker, Photo } from './ui';
 
 /** A photo already saved on a report: in the trace bucket, or a Google Drive link from the old form. */
 function SavedThumb({ photo, onRemove }: { photo: PhotoAnswer; onRemove?: () => void }) {
@@ -99,49 +100,123 @@ function PhotoField({ field, value, set, disabled }: { field: Extract<Field, { t
   );
 }
 
-function LocationField({ value, set, disabled, auto }: { value: unknown; set: (v: GeoFix) => void; disabled?: boolean; auto?: boolean }) {
+/**
+ * The report's location. Taken once from the phone when a new report opens, or, for a field with
+ * `fromPhoto`, from the first photo's stamp. It can be replaced with the phone's location or, with
+ * `map`, a pin placed on the map.
+ */
+function LocationField({
+  value,
+  set,
+  disabled,
+  auto,
+  photoFix,
+  fromPhoto,
+  map,
+}: {
+  value: unknown;
+  set: (v: LocationAnswer) => void;
+  disabled?: boolean;
+  auto?: boolean;
+  photoFix?: GeoFix;
+  fromPhoto?: boolean;
+  map?: boolean;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const fix = value as GeoFix | undefined;
+  const [picking, setPicking] = useState(false);
+  const fix = value as LocationAnswer | undefined;
   const locate = async () => {
     setBusy(true);
     setError('');
     try {
-      set(await getFix());
+      set({ ...(await getFix()), source: 'device' });
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
     }
   };
-  // Capture once when a new report opens, so the supervisor does not have to remember to.
+  // Capture once when a new report opens, so the supervisor does not have to remember to. A form
+  // that takes the location from its photo waits for the photo instead.
   const tried = useRef(false);
   useEffect(() => {
-    if (auto && !disabled && !fix && !tried.current) {
+    if (auto && !fromPhoto && !disabled && !fix && !tried.current) {
       tried.current = true;
       void locate();
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (fromPhoto && photoFix && !fix && !disabled) set({ lat: photoFix.lat, lng: photoFix.lng, accuracyM: photoFix.accuracyM, source: 'photo' });
+  }, [photoFix?.lat, photoFix?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const from = fix?.source === 'photo' ? 'From the photo' : fix?.source === 'map' ? 'Pinned on the map' : fix?.source === 'device' ? 'From your location' : 'Captured';
   return (
-    <p className={fix ? 'ok' : error ? 'error' : 'muted'}>
-      {fix ? (
-        <>
-          Captured{fix.accuracyM != null ? `, ±${fix.accuracyM} m` : ''}.{' '}
-          <a href={mapLink(fix)} target="_blank" rel="noopener noreferrer">
-            Check on map
-          </a>{' '}
-        </>
-      ) : (
-        error || (auto ? 'Not captured yet. ' : 'Capture it only when you are standing at the place. ')
-      )}
-      <button
-        type="button"
-        disabled={disabled || busy}
-        onClick={() => void locate()}
-      >
-        {busy ? 'Locating…' : fix ? 'Update location' : 'Capture location'}
-      </button>
-    </p>
+    <>
+      <p className={fix ? 'ok' : error ? 'error' : 'muted'} style={{ margin: 0 }}>
+        {fix ? (
+          <>
+            {from}
+            {fix.accuracyM != null ? `, ±${fix.accuracyM} m` : ''}.{' '}
+            <a href={mapLink(fix)} target="_blank" rel="noopener noreferrer">
+              Check on map
+            </a>
+          </>
+        ) : (
+          error ||
+          (fromPhoto ? 'Take the photo above and its location is used.' : auto ? 'Not captured yet.' : 'Capture it only when you are standing at the place.')
+        )}
+      </p>
+      <div className="loc-actions">
+        {fromPhoto && photoFix && fix?.source !== 'photo' ? (
+          <button type="button" disabled={disabled} onClick={() => set({ lat: photoFix.lat, lng: photoFix.lng, accuracyM: photoFix.accuracyM, source: 'photo' })}>
+            📷 Photo location
+          </button>
+        ) : null}
+        <button type="button" disabled={disabled || busy} onClick={() => void locate()}>
+          {busy ? 'Locating…' : fix ? '📡 Use my location' : '📡 Capture my location'}
+        </button>
+        {map ? (
+          <button type="button" disabled={disabled} onClick={() => setPicking(true)}>
+            🗺️ Pick on map
+          </button>
+        ) : null}
+      </div>
+      {picking ? (
+        <MapPicker
+          start={fix}
+          mark={photoFix}
+          onClose={() => setPicking(false)}
+          onPick={(p) => {
+            set({ ...p, source: 'map' });
+            setPicking(false);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** A text answer filled with the street address of a location when it is still blank; it can be corrected. */
+function GeocodedText({ value, fix, set, children }: { value: string; fix?: GeoFix; set: (v: string) => void; children: ReactNode }) {
+  const [busy, setBusy] = useState(false);
+  const current = useRef(value);
+  current.current = value;
+  const fill = async () => {
+    if (!fix) return;
+    setBusy(true);
+    const address = await reverseGeocode(fix.lat, fix.lng);
+    setBusy(false);
+    if (address && !current.current.trim()) set(address);
+  };
+  useEffect(() => {
+    if (fix && !value.trim()) void fill();
+  }, [fix?.lat, fix?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      {children}
+      {busy ? <small className="muted">Looking up the address…</small> : null}
+    </>
   );
 }
 
@@ -267,9 +342,20 @@ function Input({ field, answers, set, disabled, ward, autoLocate }: InputProps) 
   );
   switch (field.type) {
     case 'text':
-      return <input disabled={disabled} placeholder={field.placeholder} value={str} onChange={(e) => set(field.id, e.target.value)} />;
-    case 'textarea':
-      return <textarea disabled={disabled} placeholder={field.placeholder} rows={3} value={str} onChange={(e) => set(field.id, e.target.value)} />;
+    case 'textarea': {
+      const box =
+        field.type === 'text' ? (
+          <input disabled={disabled} placeholder={field.placeholder} value={str} onChange={(e) => set(field.id, e.target.value)} />
+        ) : (
+          <textarea disabled={disabled} placeholder={field.placeholder} rows={3} value={str} onChange={(e) => set(field.id, e.target.value)} />
+        );
+      if (!field.geocodeFrom || disabled) return box;
+      return (
+        <GeocodedText value={str} fix={answers[field.geocodeFrom] as GeoFix | undefined} set={(v) => set(field.id, v)}>
+          {box}
+        </GeocodedText>
+      );
+    }
     case 'phone':
       return <input disabled={disabled} inputMode="tel" maxLength={10} placeholder="10-digit mobile" value={str} onChange={(e) => set(field.id, e.target.value.replace(/\D/g, ''))} />;
     case 'date':
@@ -335,7 +421,17 @@ function Input({ field, answers, set, disabled, ward, autoLocate }: InputProps) 
     case 'house':
       return <HouseField value={value} fix={answers[field.near] as GeoFix | undefined} ward={ward} disabled={disabled} set={(v) => set(field.id, v)} />;
     case 'location':
-      return <LocationField value={value} disabled={disabled} auto={autoLocate} set={(v) => set(field.id, v)} />;
+      return (
+        <LocationField
+          value={value}
+          disabled={disabled}
+          auto={autoLocate}
+          fromPhoto={!!field.fromPhoto}
+          photoFix={field.fromPhoto ? ((answers[field.fromPhoto] as GeoFix[] | undefined) ?? [])[0] : undefined}
+          map={field.map}
+          set={(v) => set(field.id, v)}
+        />
+      );
   }
 }
 

@@ -91,7 +91,9 @@ export default function FillReport() {
     );
   };
   const set = (key: string, value: unknown) => {
-    persist({ ...draft, answers: { ...draft.answers, [key]: value } }, Array.isArray(value) || (!!value && typeof value === 'object'));
+    // Build on the latest draft: some answers arrive later (address lookup) and must not undo edits made meanwhile.
+    const base = latest.current ?? draft;
+    persist({ ...base, answers: { ...base.answers, [key]: value } }, Array.isArray(value) || (!!value && typeof value === 'object'));
     if (errors[key]) setErrors(({ [key]: _, ...rest }) => rest);
   };
 
