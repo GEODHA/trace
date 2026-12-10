@@ -3,9 +3,10 @@ import { sendPasswordResetEmail } from 'firebase/auth';
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { PROFILE_ROLE_LABELS, ROLES, label, wardName, type ProfileDoc, type StaffDoc, type VehicleDoc } from '@shared/schemas';
 import { auth, call, load, toast, useAction, useLoad, wardLine } from '@/lib';
+import { ShortLinks } from '@/links';
 import { Err, Wait } from '@/ui';
 
-const TABS = { access: AccessRequests, routes: Routes, people: People, vehicles: Vehicles, generators: GeneratorTypes };
+const TABS = { access: AccessRequests, routes: Routes, people: People, vehicles: Vehicles, generators: GeneratorTypes, links: ShortLinks };
 
 export default function Setup() {
   const { tab = 'access' } = useLocalSearchParams<{ tab?: keyof typeof TABS }>();

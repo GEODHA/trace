@@ -75,7 +75,9 @@ src/data/ward-boundaries.json  Outlines of the pilot wards, drawn on the maps
 public/                     Served as is: the Geodha logo and the Inter font
 firebase/functions/src/     Cloud Functions (index.ts) and shared/schemas.ts, used by the app too
 firebase/*.rules            Firestore and Storage security rules
-functions/api/              Cloudflare Pages Function for reverse geocoding
+functions/                  Cloudflare Pages Functions: reverse geocoding and scan counts (api/), short links (start, demo)
+shortlinks/config.ts        Where the short links go (the one place to change them)
+src/demo/                   Reserved for the demo reporting flow; mock data only
 scripts/bootstrap.mjs       Create the first super admin and seed vehicles and generator types
 scripts/import-commercial.mjs  Import the Google Form survey responses
 scripts/import-wards.mjs    Copy the pilot ward outlines from the Geodha app
@@ -124,6 +126,16 @@ You need a Firebase project on the Blaze plan and a Cloudflare account.
 7. **Allow sign-in from your domain** under Firebase Authentication, Settings, Authorized domains.
 
 Email and password and Google sign-in work on the web. The set-password email uses Firebase's password reset template, which you can reword under Authentication, Templates. When access is removed, function calls are refused at once, and reads stop when the person's token refreshes (within an hour).
+
+## Short links for printed QR codes
+
+`trace.geodha.org/start` (the banner QR code) and `trace.geodha.org/demo` (reserved for a future mock reporting flow, see [`src/demo/README.md`](src/demo/README.md)) are temporary 302 redirects, sent with `cache-control: no-store` so browsers never keep them. Their destinations live in one place, [`shortlinks/config.ts`](shortlinks/config.ts); change a destination there and deploy `main`. Each link is a Cloudflare Pages Function (`functions/start.ts`, `functions/demo.ts`) that runs before the app loads; every other address is served exactly as before.
+
+Visits to `/start` are counted with the time only: no IP address, browser or location is stored. Add `?src=<name>` to a printed code (for example `trace.geodha.org/start?src=hsr-gate`) to count each banner separately. Super admins see the counts under Setup, Links. Counting needs a KV namespace: in the Cloudflare dashboard, create one under Storage & Databases, KV (for example `trace-scans`), then in the Pages project open Settings, Bindings, add a KV namespace binding named `SCANS` for Production, and redeploy. Without it, the links still redirect and nothing is counted.
+
+`npm run typecheck` also runs [`scripts/check-routes.mjs`](scripts/check-routes.mjs), which fails if a short link clashes with an app route, a short link has no function, a form slug is repeated or not URL-safe, or the demo code imports anything that can reach real data.
+
+To test locally: `npm run build`, then `npx wrangler pages dev dist --kv SCANS`, and open `http://localhost:8788/start`.
 
 ## Notes
 
