@@ -1,6 +1,6 @@
 // The low-poly street: a walkable island with five garbage spots, a ward office and a garbage truck.
 import * as THREE from './three.module.min.js';
-import { ALL as SPOTS, DEPOT } from './data.js?v=20261211n';
+import { ALL as SPOTS, DEPOT } from './data.js?v=20261211q';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -389,7 +389,8 @@ export function makeWorld() {
     }, (k) => k);
   }
   let truckQ = Promise.resolve(), gen = 0;
-  function truckClean(n) {
+  // partial: GBA only clears the outer part of the pile (used for the mega dump's first complaint).
+  function truckClean(n, partial) {
     const g = gen;
     truckQ = truckQ.then(async () => {
       if (g !== gen) return;
@@ -397,7 +398,9 @@ export function makeWorld() {
       await drive(SPOTS[n - 1].route); if (g !== gen) return;
       const dest = truck.position.clone().add(new THREE.Vector3(0, 1.4, 0)).sub(sp.g.position);
       sp.fire.forEach((f) => (f.visible = false));
-      await Promise.all(sp.pieces.map((m, i) => { const h = m.userData.home.clone(); return wait(i * 40).then(() => anim(0.55, (k) => { m.position.lerpVectors(h, dest, k); m.position.y += Math.sin(k * Math.PI) * 1.6; m.scale.setScalar(m.userData.sc * (1 - k * 0.9)); })); }));
+      const take = sp.pieces.filter((m) => m.visible && (!partial || Math.hypot(m.userData.home.x, m.userData.home.z / 0.75) > 1.3));
+      await Promise.all(take.map((m, i) => { const h = m.userData.home.clone(); return wait(i * 40).then(() => anim(0.55, (k) => { m.position.lerpVectors(h, dest, k); m.position.y += Math.sin(k * Math.PI) * 1.6; m.scale.setScalar(m.userData.sc * (1 - k * 0.9)); })); }));
+      if (partial) { take.forEach((m) => (m.visible = false)); if (g !== gen) return; await drive([...SPOTS[n - 1].route].reverse()); truck.rotation.y = Math.PI; return; }
       sp.pile.visible = false; sp.dirty = false; if (g !== gen) return;
       const c0 = new THREE.Color('#7A6A55'), c1 = new THREE.Color('#9C8E78'); sp.decal.material = sp.decal.material.clone();
       anim(0.6, (k) => sp.decal.material.color.copy(c0).lerp(c1, k));
@@ -417,7 +420,7 @@ export function makeWorld() {
     gen++; anims.length = 0; truckQ = Promise.resolve(); parkTruck(); rainbow.visible = false; overview = 0;
     for (const sp of spots) {
       sp.dirty = true; sp.pile.visible = true; sp.fire.forEach((f) => (f.visible = true));
-      sp.pieces.forEach((m) => { m.position.copy(m.userData.home); m.scale.setScalar(m.userData.sc); });
+      sp.pieces.forEach((m) => { m.position.copy(m.userData.home); m.scale.setScalar(m.userData.sc); m.visible = true; });
       sp.decal.material.color.set('#7A6A55'); sp.flowers.visible = false; sp.flowers.scale.setScalar(0.001); setMarker(sp.s.n, 'todo');
       if (sp.s.extra) preClean(sp);
     }

@@ -1,8 +1,8 @@
 // GEODHA: Clean Street Challenge. A booth game: walk a small street, report each garbage spot with a
 // copy of the GEODHA app on a virtual phone, file it on GBA Sahaaya and follow it until it is really clean.
 // Everything here is simulated in the page. State lives in memory only, so a reload starts fresh.
-import { makeWorld } from './world.js?v=20261211n';
-import { CATS, cat, GENERIC, SIZES, SPOTS, EXTRA, ALL } from './data.js?v=20261211n';
+import { makeWorld } from './world.js?v=20261211q';
+import { CATS, cat, GENERIC, SIZES, SPOTS, EXTRA, ALL } from './data.js?v=20261211q';
 
 const $ = (id) => document.getElementById(id);
 const A = (p) => new URL(p, import.meta.url).href;
@@ -132,7 +132,7 @@ if (fallback) {
   let here = 0; const dirty = [0, 1, 1, 1, 1, 1];
   W = {
     is3d: false, setMarker() {}, flyReport: async () => {}, bloom: async () => {}, finale: async () => {}, setFree() {}, setJoy() {}, stop() {}, holdPhone() {}, vf() {}, vfAim() {}, setOverview() {}, layout() {},
-    truckClean: async (n) => { await wait(1500); dirty[n] = 0; },
+    truckClean: async (n, partial) => { await wait(1500); if (!partial) dirty[n] = 0; },
     reset() { here = 0; dirty.fill(1); drawFallback(); },
     walkToSpot(n) { here = n; drawFallback(); W.onFrame && W.onFrame(here); },
     teleport(n) { here = n; drawFallback(); W.onFrame && W.onFrame(here); },
@@ -269,7 +269,7 @@ function nextStep() {
   for (const r of rs) {
     if (r.status === 'new') return [`File ${where(r.n)} on GBA Sahaaya so the ward office gets it.`, 'Submit to Sahaaya', 'sahaaya', r.id];
     if (r.status === 'rejected') return [`GBA rejected ${where(r.n)}. See why, then report it again.`, 'Open report', 'open', r.id];
-    if (r.status === 'closed' && r.unfixed) return [`GBA closed ${where(r.n)}, but it is not clean. Call 1533 to escalate.`, 'Open report', 'open', r.id];
+    if (r.status === 'closed' && r.unfixed) return [r.n === 4 ? `GBA only cleared part of ${where(r.n)}. Resubmit it.` : `GBA closed ${where(r.n)}, but it is not clean. Call 1533 to escalate.`, 'Open report', 'open', r.id];
     if (r.status === 'closed') return [r.neighbour ? `A neighbour reported spot ${r.n} and GBA says it is clean. Confirm it with a cleanup photo.` : `GBA says ${where(r.n)} is done. Check that it is really clean.`, r.neighbour ? 'Take cleanup photo' : 'Open report', r.neighbour ? 'cleanup' : 'open', r.id];
     if (r.status === 'filed' && r.noResp) return [`No reply from GBA on ${where(r.n)}. Escalate it.`, 'Open report', 'open', r.id];
   }
@@ -447,19 +447,21 @@ async function file(r) {
 function plan(r) {
   if (r.n === 3 && r.cat !== 'construction_debris') return 'reject';
   // Spot 2 is closed without being cleaned. A plain resubmit gets the same fake closure once more, so 1533 can still be tried.
-  if (r.gba.attempts <= 2 && r.n === 2 && !r.replaces) return 'fake';
+  if (r.gba.attempts === 1 && r.n === 2 && !r.replaces) return 'fake';
+  // The mega dump: the first complaint only clears part of the pile, so the visitor resubmits it.
+  if (r.gba.attempts === 1 && r.n === 4 && !r.replaces) return 'partial';
   return 'clean';
 }
 function schedule(r, kind) {
   const k = r.run = (r.run > 0 ? r.run : 0) + 1; const ok = () => r.run === k && G.reports.includes(r);
   const s = spot(r.n), c = cat(r.cat), open = () => home('account', { v: 'detail', id: r.id });
-  if (kind === 'clean' || kind === 'esc') {
+  if (kind === 'clean' || kind === 'esc' || kind === 'partial') {
     later(() => { if (!ok() || r.status !== 'filed') return; r.status = 'progress'; notify({ from: 'GEODHA', title: 'GBA/BBMP complaint in progress', body: `#${r.gba.id} ${c.label} at ${s.name}: the GBA/BBMP ward team is on it.`, open }); refresh(); }, kind === 'esc' ? 3500 : 5500);
     later(async () => {
-      if (!ok()) return; if (isCard(r.n)) r.cleaned = true; else if (W.isDirty(r.n)) { sfx.truck(); await W.truckClean(r.n); }
+      if (!ok()) return; if (isCard(r.n)) r.cleaned = true; else if (W.isDirty(r.n)) { sfx.truck(); await W.truckClean(r.n, kind === 'partial'); }
       if (!ok() || (r.status !== 'filed' && r.status !== 'progress')) return;
       const priv = r.n === 5;
-      r.status = 'closed'; r.gba.remarks = priv ? PRIVATE : REMARKS[r.cat] || 'Work completed.'; r.closedDay = day();
+      r.status = 'closed'; if (kind === 'partial') r.fake = true; r.gba.remarks = priv ? PRIVATE : REMARKS[r.cat] || 'Work completed.'; r.closedDay = day();
       notify({ from: 'GEODHA', title: 'GBA/BBMP closed your complaint', body: priv ? `#${r.gba.id} at ${s.name}: "This is a private property." Open it to read the GBA/BBMP remarks.` : `#${r.gba.id} at ${s.name}. Is it really clean? Take a cleanup photo to confirm.`, open }); refresh();
     }, kind === 'esc' ? 6000 : 8500);
   } else if (kind === 'fake') {
@@ -488,7 +490,7 @@ function vDetail(v) {
   ${r.status === 'resolved' ? `<div class="cmp"><div><img src="${r.photo}" alt=""><span>Before</span></div><div><img src="${r.after}" alt=""><span>After</span></div></div>` : `<div class="ph"><img src="${r.photo}" alt=""></div>`}
   ${sahaayaBlock(r)}
   ${ask ? followAsk(r, age) : ''}
-  ${(r.status === 'closed' && r.unfixed && !r.esc) || (r.noResp && (r.status === 'filed' || r.status === 'progress')) ? `<div class="card act"><span class="tile" style="background:#2563eb">${I.phone}</span><span style="flex:1"><p class="t1">Escalate via GBA 1533</p><p class="t2">${r.unfixed ? 'GBA closed it, but the spot is not clean.' : 'No response from officials?'} Call GBA 1533 to escalate and get your ward marshal contact.</p><button class="btn sm b" data-a="call" data-v="${r.id}">Call 1533</button></span></div>
+  ${(r.status === 'closed' && r.unfixed && !r.esc && r.n !== 4) || (r.noResp && (r.status === 'filed' || r.status === 'progress')) ? `<div class="card act"><span class="tile" style="background:#2563eb">${I.phone}</span><span style="flex:1"><p class="t1">Escalate via GBA 1533</p><p class="t2">${r.unfixed ? 'GBA closed it, but the spot is not clean.' : 'No response from officials?'} Call GBA 1533 to escalate and get your ward marshal contact.</p><button class="btn sm b" data-a="call" data-v="${r.id}">Call 1533</button></span></div>
     ${actionCard('#7c3aed', I.people, 'Stuck? Get Help For Escalating Issues', 'Broseph volunteers can help escalate ignored complaints.', 'Visit broseph.in', 'broseph', '')}` : ''}
   <div class="card"><p class="lbl"><span>Details</span><span class="tag">Day ${r.day}</span></p>
     <div class="kv"><span>Category</span><span><span class="dot" style="background:${c.color}"></span> ${c.label}</span></div>
@@ -504,16 +506,23 @@ function sahaayaBlock(r) {
   if (r.status === 'replaced') return `<div class="sah"><div class="h">GBA Sahaaya</div><p class="t2">You filed a new report for this spot after GBA rejected this one.</p></div>`;
   if (r.status === 'new') return `<div class="sah warn"><div class="h">GBA Sahaaya <span class="tag o">Not sent to GBA</span></div><p class="t2" style="margin-top:4px">This report hasn't been sent to GBA.</p><button class="btn b sm" data-a="sahaaya" data-v="${r.id}">Submit to GBA</button></div>`;
   if (r.status === 'filed' || r.status === 'progress') return `<div class="sah"><div class="h">GBA Sahaaya</div><p class="t1" style="margin-top:4px">Complaint filed · ID ${g.id}</p><p class="t2">Status: ${r.status === 'filed' ? 'Registered' : 'In progress'}${r.esc ? ' · escalated to ward marshal' : ''}</p>${past}</div>`;
-  if (r.status === 'closed') return `<div class="sah warn"><div class="h">GBA Sahaaya</div><p class="t1" style="margin-top:4px">Complaint closed · ID ${g.id}</p><div class="rem"><b>GBA remarks</b>${esc(g.remarks)}</div>${g.remarks === PRIVATE ? '<p class="t2" style="margin-top:8px">GBA says it will clean up this time, but keeping a private plot clean is the owner\'s job.</p>' : ''}<p class="t2" style="margin-top:8px">Go and check the spot. If it is clean, take a cleanup photo. If not, call 1533 to escalate or resubmit it.</p><button class="btn b sm" data-a="call1533" data-v="${r.id}">${I.phone} Call GBA 1533</button><button class="btn w sm" data-a="resubmit" data-v="${r.id}" style="margin-top:8px">Resubmit</button>${past}</div>`;
+  if (r.status === 'closed') return `<div class="sah warn"><div class="h">GBA Sahaaya</div><p class="t1" style="margin-top:4px">Complaint closed · ID ${g.id}</p><div class="rem"><b>GBA remarks</b>${esc(g.remarks)}</div>${g.remarks === PRIVATE ? '<p class="t2" style="margin-top:8px">GBA says it will clean up this time, but keeping a private plot clean is the owner\'s job.</p>' : ''}<p class="t2" style="margin-top:8px">Go and check the spot. If it is clean, take a cleanup photo. ${fixHint(r)}</p>${fixBtns(r, 'call1533', ' sm')}${past}</div>`;
   if (r.status === 'rejected') return `<div class="sah bad"><div class="h">GBA Sahaaya <span class="tag r">Rejected</span></div><p class="t1" style="margin-top:4px">GBA rejected this complaint.</p><div class="rem"><b>GBA remarks</b>${esc(g.remarks)}</div>${r.n === 3 ? '<p class="t2" style="margin-top:8px"><b>Tip:</b> report it again under <b>Debris</b>, so it goes to the engineering department.</p>' : ''}<button class="btn sm" data-a="again" data-v="${r.id}">Report again</button>${past}</div>`;
   return `<div class="sah good"><div class="h">${I.check} Sahaaya resolved</div><p class="t2" style="margin-top:4px">Government cleanup confirmed by a citizen with a verified cleanup photo.</p><p class="t2">Complaint #${g.id} · cleared by ${esc(r.who || 'GBA / Government')}</p>${past}</div>`;
 }
 const followAsk = (r, age) => `<div class="ask"><p class="q">${age} days old. Is this issue still there?</p><div class="row2"><button class="btn y sm" data-a="still" data-v="${r.id}">Yes, still there</button><button class="btn w sm" data-a="gone" data-v="${r.id}">No, resolved</button></div></div>`;
+// Spot 2 (closed but never cleaned) is escalated on 1533; spot 4 (the mega dump, partly cleared) is resubmitted.
+function fixHint(r) { return r.n === 2 ? 'If not, call 1533 to escalate.' : r.n === 4 ? 'If not, resubmit it.' : 'If not, call 1533 to escalate or resubmit it.'; }
+function fixBtns(r, callAct, sm) {
+  const call = `<button class="btn b${sm}" data-a="${callAct}" data-v="${r.id}">${I.phone} Call GBA 1533${sm ? '' : ' to escalate'}</button>`;
+  const re = `<button class="btn w${sm}" data-a="resubmit" data-v="${r.id}"${sm && r.n !== 4 ? ' style="margin-top:8px"' : ''}>Resubmit${sm ? '' : ' to GBA'}</button>`;
+  return r.n === 2 ? call : r.n === 4 ? re : call + re;
+}
 function unfixed(r) { r.unfixed = true; if (r.fake) complete('fake'); }
 function still(r) {
   if (!dirty(r)) { sfx.buzz(); return toast(isCard(r.n) ? 'GBA has cleaned it. Take a cleanup photo instead.' : 'Walk over and look: the garbage is gone now'); }
   complete('follow');
-  if (r.status === 'closed') { unfixed(r); toast('Noted. Call 1533 to escalate, or resubmit it.'); return render(); }
+  if (r.status === 'closed') { unfixed(r); toast(r.n === 4 ? 'Noted. Resubmit it so GBA clears the rest.' : r.n === 2 ? 'Noted. Call 1533 to escalate it.' : 'Noted. Call 1533 to escalate, or resubmit it.'); return render(); }
   toast('Noted. GBA is still working on it.');
 }
 function gone(r) {
@@ -564,9 +573,9 @@ function vCleanForm(v) {
 const vVerifying = () => `${hdr('Verifying', false)}<div class="spin"></div><p class="center t1">Uploading and comparing cleanup photos…</p><div class="api"><span class="m">POST</span> /v1/reports/cleanup <span class="d">→</span> 200\n<span class="m">POST</span> /v1/ai/compare <span class="d">…</span></div>`;
 function vCleanFail(v) {
   const r = byId(v.id);
-  return `${hdr('Not clean yet')}<div class="sah bad"><div class="h">The garbage is still in your new photo</div><p class="t2" style="margin-top:4px">${r.status === 'closed' ? 'GBA closed this complaint, but the spot is not clean. Call 1533 to escalate it, or send it back to GBA.' : 'GBA is still working on this complaint. Check again later.'}</p></div>
+  return `${hdr('Not clean yet')}<div class="sah bad"><div class="h">The garbage is still in your new photo</div><p class="t2" style="margin-top:4px">${r.status === 'closed' ? (r.n === 4 ? 'GBA closed this complaint, but only part of the garbage was cleared. Resubmit it so GBA finishes the job.' : r.n === 2 ? 'GBA closed this complaint, but the spot is not clean. Call 1533 to escalate it.' : 'GBA closed this complaint, but the spot is not clean. Call 1533 to escalate it, or send it back to GBA.') : 'GBA is still working on this complaint. Check again later.'}</p></div>
   <div class="cmp"><div><img src="${r.photo}" alt=""><span>Original</span></div><div><img src="${v.photo}" alt=""><span>Now</span></div></div>
-  ${r.status === 'closed' ? `<button class="btn b" data-a="call" data-v="${r.id}">${I.phone} Call GBA 1533 to escalate</button><button class="btn w" data-a="resubmit" data-v="${r.id}">Resubmit to GBA</button>` : ''}<button class="btn w" data-a="open" data-v="${r.id}">Back to report</button>`;
+  ${r.status === 'closed' ? fixBtns(r, 'call', '') : ''}<button class="btn w" data-a="open" data-v="${r.id}">Back to report</button>`;
 }
 async function verifyClean() {
   const v = view(), r = byId(v.id), t = token; const nt = $('note'); r.note = nt ? nt.value.trim() : '';

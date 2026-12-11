@@ -38,14 +38,15 @@ no network calls after the page loads. Run `python3 -m http.server` in `public/d
   account link and OTP are skipped to keep it quick) and shows its ID.
 - **Follow up:** GBA updates arrive as GEODHA app notifications that say "GBA/BBMP" (for example "GBA/BBMP closed your complaint"), on a fast clock (a game day is 8 seconds).
   - Spots 1 and 4: the truck comes, GBA closes it, the visitor confirms with a cleanup photo. Spot 4 is a mega dump by the park,
-    a wide mound of garbage, sacks and tyres taller than a person.
+    a wide mound of garbage, sacks and tyres taller than a person. Its first complaint is closed with only the
+    outer part cleared; the cleanup photo shows it is still dirty, the visitor resubmits, and the second complaint clears it fully.
   - Routing only compares two departments: garbage goes to Solid Waste Management and building debris to Engineering.
   - Spot 5 (burning on an empty plot): GBA closes it with "This is a private property. We will
     clean it, but this is the responsibility of the property owner." The cleanup photo still
     confirms it.
   - Spot 2: GBA closes it but nobody cleaned it. A failed cleanup photo or "Yes, still there"
-    offers a pretend call to GBA 1533 to escalate (which re-files it and gets it cleared fast), or
-    a plain Resubmit. A plain resubmit is closed once more without cleaning, so 1533 can still be tried; a closed complaint's card also has a Call GBA 1533 button. After any report is submitted, "More you can do" also has a "Closed but not
+    offers a pretend call to GBA 1533 to escalate (which re-files it and gets it cleared fast). Spot 2 has no Resubmit,
+    so 1533 is the way forward; its closed complaint card has a Call GBA 1533 button. After any report is submitted, "More you can do" also has a "Closed but not
     cleaned?" card pointing to 1533.
   - Spot 3: if the AI's wrong category (Dump) is left in, GBA rejects it with "We are clearing
     garbage daily. This is debris pertaining to the engineering department. Please file another
