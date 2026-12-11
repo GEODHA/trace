@@ -37,7 +37,9 @@ no network calls after the page loads. Run `python3 -m http.server` in `public/d
 - **File on Sahaaya:** after a report, Submit to GBA Sahaaya is the main button, with the report details and other options folded away below it, as in the app. It files the complaint straight away (the real app's GBA
   account link and OTP are skipped to keep it quick) and shows its ID.
 - **Follow up:** GBA updates arrive as GEODHA app notifications that say "GBA/BBMP" (for example "GBA/BBMP closed your complaint"), on a fast clock (a game day is 8 seconds).
-  - Spots 1 and 4: the truck comes, GBA closes it, the visitor confirms with a cleanup photo.
+  - Spots 1 and 4: the truck comes, GBA closes it, the visitor confirms with a cleanup photo. Spot 4 is a mega dump by the park,
+    a wide mound of garbage, sacks and tyres taller than a person.
+  - Routing only compares two departments: garbage goes to Solid Waste Management and building debris to Engineering.
   - Spot 5 (burning on an empty plot): GBA closes it with "This is a private property. We will
     clean it, but this is the responsibility of the property owner." The cleanup photo still
     confirms it.
@@ -49,7 +51,7 @@ no network calls after the page loads. Run `python3 -m http.server` in `public/d
     garbage daily. This is debris pertaining to the engineering department. Please file another
     complaint." The visitor reports it again under Debris, and that complaint is cleared as usual.
 - **Neighbour's report (bonus):** spot 6, Lane by the houses, was reported by a neighbour and GBA
-  has already cleaned it. The visitor walks there and confirms it with a cleanup photo. A
+  has already cleaned it. Its photo is a picture of the spot from the game, taken before it was cleaned. The visitor walks there and confirms it with a cleanup photo. A
   notification points to it after about 45 seconds, and Next step suggests it once most spots are reported.
 - **Landmark (bonus):** typing a landmark on Review Details gives +15.
 - **Document and share:** once all five are reported, the Account tab builds a ward
@@ -88,7 +90,7 @@ are placeholders that say they are in the real app.
 ## Photo cards
 
 Card 1 open burning (spot 5), card 2 dumping (spot 2), card 3 construction debris (spot 3),
-card 4 plant waste (spot 4), cards 5 and 6 more dumping and cards 7 and 8 animals at garbage
+card 4 garden waste (sent to Solid Waste Management), cards 5 and 6 more dumping and cards 7 and 8 animals at garbage
 (all spot 2). Spot 1 (litter) has no card. Card mode on the Report tab opens the
 camera; the photo is compared on the phone with the eight card images (colour and layout, at a few
 crops and rotations). If it is not sure, the visitor taps the matching card.
