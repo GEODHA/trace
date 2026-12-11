@@ -32,22 +32,33 @@ no network calls after the page loads. Run `python3 -m http.server` in `public/d
 - **Report:** the phone's Report tab shows a live camera view of the street. Near a spot, a tap
   takes the photo and opens Review Details as in the app: the GPS location card ("GEODHA
   auto-detects your location when you take a photo"), a few seconds of AI reading the photo, then
-  the AI suggestion card (spot 4 is deliberately wrong at 64%), size, description, landmark and
+  the AI suggestion card (spot 3 is deliberately wrong at 64%: it says Dump for building debris), size, description, landmark and
   Cancel / Submit Report.
 - **File on Sahaaya:** Submit to Sahaaya files the complaint straight away (the real app's GBA
   account link and OTP are skipped to keep it quick) and shows its ID.
 - **Follow up:** GBA updates arrive as notifications on a fast clock (a game day is 8 seconds).
-  - Spots 1 and 5: the truck comes, GBA closes it, the visitor confirms with a cleanup photo.
+  - Spots 1 and 4: the truck comes, GBA closes it, the visitor confirms with a cleanup photo.
+  - Spot 5 (burning on an empty plot): GBA closes it with "This is a private property. We will
+    clean it, but this is the responsibility of the property owner." The cleanup photo still
+    confirms it.
   - Spot 2: GBA closes it but nobody cleaned it. A cleanup photo fails; "Yes, still there" or
     Resubmit sends it back.
-  - Spot 3: no reply for 3 days. The visitor escalates with a pretend call to GBA 1533.
-  - Spot 4: if the AI's wrong category is left in, GBA rejects it and the visitor reports again.
+  - Spot 3: if the AI's wrong category (Dump) is left in, GBA rejects it with "We are clearing
+    garbage daily. This is debris pertaining to the engineering department. Please file another
+    complaint." The visitor reports it again under Debris. Filed correctly the first time, it gets no reply
+    for 3 days and the visitor escalates with a pretend call to GBA 1533.
 - **Document and share:** once all five are reported, the Account tab builds a ward
   documentation report that can be shared (a pretend share sheet).
-- **Score:** 5 main and 7 bonus tasks. The scorecard links to Google Play, the App Store and
+- **Score:** 5 main and 8 bonus tasks. The scorecard links to Google Play, the App Store and
   @geodha_org on Instagram.
 
-The Map tab shows every spot's status and can walk the player there. Blog and a few app cards
+The Map tab shows every spot's status and can walk the player there.
+
+The Blog tab opens with "Want to understand this problem better? Approach the GEODHA team at the
+booth." Below it, "Think about it" asks one question per kind of waste (why it keeps happening,
+who should clear it). Any answer reveals a short explanation and one thing the street could do.
+After a report, a "Why does this keep happening?" card opens the question for that category.
+Answering two completes the bonus task "Think it through". The blog articles and a few app cards
 are placeholders that say they are in the real app.
 
 ## Rules: it must stay a demo

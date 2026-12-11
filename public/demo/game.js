@@ -44,6 +44,7 @@ const I = {
   bat: '<svg width="25" height="12" viewBox="0 0 25 12" aria-hidden="true"><rect x="0.75" y="0.75" width="21" height="10.5" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2.5" y="2.5" width="14" height="7" rx="1.5" fill="currentColor"/><rect x="23" y="4" width="1.8" height="4" rx=".9" fill="currentColor"/></svg>',
 };
 const CAT_IC = { littering: 'Li', open_dump: 'Du', construction_debris: 'De', plant_waste: 'Pl', open_burning: 'Bu', other: 'Ot' };
+const PRIVATE = 'This is a private property. We will clean it, but this is the responsibility of the property owner.';
 const REMARKS = {
   littering: 'Area swept and litter cleared by the ward sweeping team.',
   open_dump: 'Black spot cleared and the area sprinkled.',
@@ -66,6 +67,7 @@ const TASKS = [
   { id: 'follow', pts: 30, t: 'Answer a follow-up', s: '"Is this issue still there?"' },
   { id: 'share', pts: 30, t: 'Share a report', s: 'Get more people to notice a spot' },
   { id: 'card', pts: 40, t: 'Report a printed photo card', s: 'Snap one of the photos at the booth' },
+  { id: 'think', pts: 30, t: 'Think it through', s: 'Answer two Think about it questions in the Blog tab' },
   { id: 'rights', pts: 20, t: 'Know your rights', s: 'Read the rules and fines for dumping' },
 ];
 const MAX = TASKS.reduce((a, t) => a + t.pts, 0) + 5 * 35;
@@ -73,7 +75,7 @@ const MAX = TASKS.reduce((a, t) => a + t.pts, 0) + 5 * 35;
 // ---------- State (memory only) ----------
 let G, token = 0, lastTap = performance.now(), lockUntil = 0;
 let V = [{ v: 'tab' }], TAB = 'report', SHEET = null, phoneOpen = false, ovOpen = false, NEAR = 0, D = null;
-function fresh() { return { pts: 0, sound: G ? G.sound : true, done: new Set(), reports: [], gba: null, started: false, startAt: 0, seq: 0, unread: 0, docMade: false, finished: false, celebrated: false }; }
+function fresh() { return { pts: 0, sound: G ? G.sound : true, done: new Set(), reports: [], gba: null, started: false, startAt: 0, seq: 0, unread: 0, docMade: false, finished: false, celebrated: false, think: {}, thinkOpen: null }; }
 G = fresh();
 const later = (f, ms) => { const t = token; setTimeout(() => { if (t === token) f(); }, ms); };
 const day = () => (G.started ? 1 + Math.floor((performance.now() - G.startAt) / DAY) : 1);
@@ -368,6 +370,7 @@ function vSubmitted(v) {
   <div class="card"><div class="kv"><span>Category</span><span><span class="dot" style="background:${c.color}"></span> ${c.label}</span></div><div class="kv"><span>Size</span><span>${esc(SIZES.find((x) => x[0] === r.size)[1])}</span></div>
   <div class="kv"><span>AI Summary</span><span>${esc(r.desc)}</span></div><div class="kv"><span>Location</span><span>${esc(s.street)}${r.landmark ? ', near ' + esc(r.landmark) : ''}</span></div>
   <div class="links"><button class="tag" data-a="realOnly">${I.map} Map</button><button class="tag" data-a="photoR" data-v="${r.id}">${I.cards} Photo</button></div></div>
+  ${THINK.some((t) => t[0] === r.cat) ? `<button class="card tap rowc why" data-a="thinkAbout" data-v="${r.cat}"><span class="tile" style="background:#F7A23B;color:#18231C">?</span><span><p class="t1">Why does this keep happening?</p><p class="t2">${esc(THINK.find((t) => t[0] === r.cat)[1])}</p></span><span class="chev">${I.chev}</span></button>` : ''}
   <p class="lbl">What you can do next</p>
   ${actionCard('#2563eb', I.gov, 'Submit an Official Complaint', 'File a formal complaint with GBA and track it.', 'Submit to Sahaaya', 'sahaaya', r.id)}
   ${rightsCard()}
@@ -425,7 +428,7 @@ async function file(r) {
   schedule(r, plan(r)); refresh();
 }
 function plan(r) {
-  if (r.n === 4 && r.cat !== 'plant_waste') return 'reject';
+  if (r.n === 3 && r.cat !== 'construction_debris') return 'reject';
   if (r.gba.attempts === 1 && r.n === 2 && !r.replaces) return 'fake';
   if (r.gba.attempts === 1 && r.n === 3 && !r.replaces) return 'silent';
   return 'clean';
@@ -438,8 +441,9 @@ function schedule(r, kind) {
     later(async () => {
       if (!ok()) return; if (isCard(r.n)) r.cleaned = true; else if (W.isDirty(r.n)) { sfx.truck(); await W.truckClean(r.n); }
       if (!ok() || (r.status !== 'filed' && r.status !== 'progress')) return;
-      r.status = 'closed'; r.gba.remarks = REMARKS[r.cat] || 'Work completed.'; r.closedDay = day();
-      notify({ from: 'GBA', title: 'Complaint closed', body: `#${r.gba.id} at ${s.name}. Is it really clean? Take a cleanup photo to confirm.`, open }); refresh();
+      const priv = r.n === 5;
+      r.status = 'closed'; r.gba.remarks = priv ? PRIVATE : REMARKS[r.cat] || 'Work completed.'; r.closedDay = day();
+      notify({ from: 'GBA', title: 'Complaint closed', body: priv ? `#${r.gba.id} at ${s.name}: "This is a private property." Open it to read GBA's remarks.` : `#${r.gba.id} at ${s.name}. Is it really clean? Take a cleanup photo to confirm.`, open }); refresh();
     }, kind === 'esc' ? 6000 : 8500);
   } else if (kind === 'fake') {
     later(() => {
@@ -452,7 +456,7 @@ function schedule(r, kind) {
   } else if (kind === 'reject') {
     later(() => {
       if (!ok() || r.status !== 'filed') return;
-      r.status = 'rejected'; r.gba.rejected = true; r.gba.remarks = `Wrong category. This is garden waste, not ${c.label.toLowerCase()}. Please file a new report under Plant.`;
+      r.status = 'rejected'; r.gba.rejected = true; r.gba.remarks = 'We are clearing garbage daily. This is debris pertaining to the engineering department. Please file another complaint.';
       notify({ from: 'GBA', title: 'Complaint rejected', body: `#${r.gba.id} at ${s.name} was rejected. Open it to see why.`, open }); refresh();
     }, 6500);
   }
@@ -483,8 +487,8 @@ function sahaayaBlock(r) {
   if (r.status === 'replaced') return `<div class="sah"><div class="h">GBA Sahaaya</div><p class="t2">You filed a new report for this spot after GBA rejected this one.</p></div>`;
   if (r.status === 'new') return `<div class="sah warn"><div class="h">GBA Sahaaya <span class="tag o">Not sent to GBA</span></div><p class="t2" style="margin-top:4px">This report hasn't been sent to GBA.</p><button class="btn b sm" data-a="sahaaya" data-v="${r.id}">Submit to GBA</button></div>`;
   if (r.status === 'filed' || r.status === 'progress') return `<div class="sah"><div class="h">GBA Sahaaya</div><p class="t1" style="margin-top:4px">Complaint filed · ID ${g.id}</p><p class="t2">Status: ${r.status === 'filed' ? 'Registered' : 'In progress'}${r.esc ? ' · escalated to ward marshal' : ''}</p>${past}</div>`;
-  if (r.status === 'closed') return `<div class="sah warn"><div class="h">GBA Sahaaya</div><p class="t1" style="margin-top:4px">Complaint closed · ID ${g.id}</p><div class="rem"><b>GBA remarks</b>${esc(g.remarks)}</div><p class="t2" style="margin-top:8px">Go and check the spot. If it is clean, take a cleanup photo. If not, resubmit.</p><button class="btn w sm" data-a="resubmit" data-v="${r.id}">Resubmit</button>${past}</div>`;
-  if (r.status === 'rejected') return `<div class="sah bad"><div class="h">GBA Sahaaya <span class="tag r">Rejected</span></div><p class="t1" style="margin-top:4px">GBA rejected this complaint.</p><div class="rem"><b>GBA remarks</b>${esc(g.remarks)}</div><button class="btn sm" data-a="again" data-v="${r.id}">Report again</button>${past}</div>`;
+  if (r.status === 'closed') return `<div class="sah warn"><div class="h">GBA Sahaaya</div><p class="t1" style="margin-top:4px">Complaint closed · ID ${g.id}</p><div class="rem"><b>GBA remarks</b>${esc(g.remarks)}</div>${g.remarks === PRIVATE ? '<p class="t2" style="margin-top:8px">GBA says it will clean up this time, but keeping a private plot clean is the owner\'s job.</p>' : ''}<p class="t2" style="margin-top:8px">Go and check the spot. If it is clean, take a cleanup photo. If not, resubmit.</p><button class="btn w sm" data-a="resubmit" data-v="${r.id}">Resubmit</button>${past}</div>`;
+  if (r.status === 'rejected') return `<div class="sah bad"><div class="h">GBA Sahaaya <span class="tag r">Rejected</span></div><p class="t1" style="margin-top:4px">GBA rejected this complaint.</p><div class="rem"><b>GBA remarks</b>${esc(g.remarks)}</div>${r.n === 3 ? '<p class="t2" style="margin-top:8px"><b>Tip:</b> report it again under <b>Debris</b>, so it goes to the engineering department.</p>' : ''}<button class="btn sm" data-a="again" data-v="${r.id}">Report again</button>${past}</div>`;
   return `<div class="sah good"><div class="h">${I.check} Sahaaya resolved</div><p class="t2" style="margin-top:4px">Government cleanup confirmed by a citizen with a verified cleanup photo.</p><p class="t2">Complaint #${g.id} · cleared by ${esc(r.who || 'GBA / Government')}</p>${past}</div>`;
 }
 const followAsk = (r, age) => `<div class="ask"><p class="q">${age} days old. Is this issue still there?</p><div class="row2"><button class="btn y sm" data-a="still" data-v="${r.id}">Yes, still there</button><button class="btn w sm" data-a="gone" data-v="${r.id}">No, resolved</button></div></div>`;
@@ -598,7 +602,39 @@ const POSTS = [
   ['#16864F', 'The 4 streams of segregation', 'Wet, dry, sanitary and special care waste each go out separately.'],
   ['#2863A7', 'How a complaint gets fixed', 'Report, file on Sahaaya, follow up, then confirm the cleanup with a photo.'],
 ];
-const vBlog = () => `${hdr('Blog', false, 'h1')}${POSTS.map(([c, t, s]) => `<button class="card tap blog" data-a="realOnly"><div class="im" style="background:${c};color:#fff">${I.book}</div><div class="tx"><p class="t1">${t}</p><p class="t2">${s}</p></div></button>`).join('')}`;
+// "Think about it": a question per kind of waste, so reporters think about causes, not only the cleanup.
+const THINK = [
+  ['open_dump', 'Why do people keep dumping garbage at one wall?', ['The collection van misses some houses', 'It already looks like a dump, so more gets added', 'Nobody is watching'],
+    'Usually a mix of all three. A spot that already looks like a dump attracts more. Regular door-to-door collection, plus cleaning the spot and using it (plants, a painted wall), is what tends to stop it.',
+    'Ask neighbours whether the van comes daily. If it misses houses, that is the complaint to file.'],
+  ['construction_debris', 'Who should clear building debris from the road?', ['The builder or house owner', "GBA's daily garbage team", 'Anyone with a truck'],
+    "The builder or owner is responsible for their debris. In GBA it goes to the engineering side, not the daily garbage team, which is why a complaint under the wrong category can be rejected.",
+    'When you report debris, pick Debris so it reaches the right team.'],
+  ['open_burning', 'Why do people burn waste?', ['To get rid of it quickly', 'Collection does not reach them', 'They do not know the smoke is harmful'],
+    'Burning plastic gives off harmful smoke, and open burning of waste is not allowed under the waste rules. It usually stops when collection is regular and people know why it matters.',
+    'Talk to whoever is burning it, kindly. Often they just have nowhere else to put it.'],
+  ['plant_waste', 'What could happen to garden waste instead of dumping it?', ['Compost it', 'Burn it', 'Leave it by the road'],
+    'Dry leaves and fronds make good compost. Burning makes smoke, and roadside piles soon collect plastic too.',
+    'A shared compost corner in a park or apartment can take most of a street’s leaves.'],
+  ['littering', 'Why does litter keep piling up along a road?', ['There is no dustbin nearby', 'The bin overflows', 'People think one wrapper does not matter'],
+    'Often all three. A bin that is emptied on time, and a few people who speak up, keep a spot clean longer than a one-time cleanup.',
+    'Ask the ward for a bin with a fixed clearing time, and talk to the shops nearby.'],
+];
+const vBlog = () => {
+  const open = G.thinkOpen;
+  const qs = THINK.slice().sort((a, b) => (b[0] === open) - (a[0] === open)).map(([cid, q, opts, why, idea]) => {
+    const pick = G.think[cid], c = cat(cid);
+    return `<div class="card qz ${cid === open ? 'hl2' : ''}" id="qz-${cid}"><p class="lbl"><span><span class="dot" style="background:${c.color}"></span> ${c.label}</span></p>
+      <p class="t1">${esc(q)}</p>
+      <div class="qo">${opts.map((o, i) => `<button class="${pick === i ? 'sel' : ''}" data-a="think" data-v="${cid}:${i}">${esc(o)}</button>`).join('')}</div>
+      ${pick != null ? `<div class="ans"><p>${esc(why)}</p><p><b>What could your street do?</b> ${esc(idea)}</p></div>` : '<p class="hint">Tap the answer you think fits best. There is no wrong answer.</p>'}</div>`;
+  }).join('');
+  return `${hdr('Blog', false, 'h1')}
+  <div class="card ask2"><span class="tile" style="background:#18231C">${I.people}</span><span><p class="t1">Want to understand this problem better?</p><p class="t2">Approach the GEODHA team at the booth. We are happy to talk it through.</p></span></div>
+  <p class="lbl"><span>Think about it</span></p>${qs}
+  <p class="lbl"><span>Read more</span></p>
+  ${POSTS.map(([c, t, s]) => `<button class="card tap blog" data-a="realOnly"><div class="im" style="background:${c};color:#fff">${I.book}</div><div class="tx"><p class="t1">${t}</p><p class="t2">${s}</p></div></button>`).join('')}`;
+};
 
 // ---------- Account tab ----------
 function vAccount() {
@@ -646,6 +682,8 @@ const ACT = {
     startReport(n, snapPhoto(n), r ? r.id : null);
   },
   card: () => { const c = $('cam'); c.value = ''; c.click(); },
+  think: (v) => { const [cid, i] = v.split(':'); G.think[cid] = +i; if (Object.keys(G.think).length >= 2) complete('think'); render(); later(() => document.querySelector(`#qz-${cid}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60); },
+  thinkAbout: (cid) => { G.thinkOpen = cid; SHEET = null; V = [{ v: 'tab' }]; TAB = 'blog'; render(true); },
   mode: (m) => { MODE = m === 'card' ? 'card' : 'street'; render(); },
   cardPick: (i) => fromCard(+i, cardSrc(+i)),
   cat: (id) => { D.cat = id; D.edited = id !== D.ai; render(); },
