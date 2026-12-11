@@ -28,7 +28,7 @@ const SIZES = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
 // x, z positions on the island; truck routes run along the roads from the ward office's parking.
 const DEPOT = [9.8, -1.6];
 const SPOTS = [
-  { n: 1, card: 1, cat: 'littering', ai: 'littering', conf: 91, size: 'large', name: 'Bus stop', hint: 'Litter all around the bus stop', pos: [6.9, 6.2],
+  { n: 1, card: null, cat: 'littering', ai: 'littering', conf: 91, size: 'large', name: 'Bus stop', hint: 'Litter all around the bus stop', pos: [6.9, 6.2],
     desc: 'Plastic wrappers, bags and loose litter spread along the roadside for several metres.', route: [DEPOT, [9.8, 2.9], [7.4, 2.9]] },
   { n: 2, card: 2, cat: 'open_dump', ai: 'open_dump', conf: 88, size: 'medium', name: 'Wall by the road', hint: 'Garbage dumped under a "don\'t dump" sign', pos: [-6.2, -1.25],
     desc: 'Mixed household waste dumped against a wall, right under a sign asking people not to throw garbage here.', route: [DEPOT, [9.8, 1.1], [-5.6, 1.1]] },
@@ -36,7 +36,7 @@ const SPOTS = [
     desc: 'Broken building material and other debris dumped by the road next to a building site.', route: [DEPOT, [9.8, 1.1], [0.9, 1.1], [0.9, -4.2]] },
   { n: 4, card: 4, cat: 'plant_waste', ai: 'littering', conf: 64, size: 'large', name: 'Park corner', hint: 'A big heap at the park corner', pos: [-7, 6.2],
     desc: 'Coconut fronds and garden waste piled up with plastic bags at the corner of the park.', route: [DEPOT, [9.8, 2.9], [-6.4, 2.9]] },
-  { n: 5, card: null, cat: 'open_burning', ai: 'open_burning', conf: 93, size: 'small', name: 'Empty plot', hint: 'Someone is burning waste', pos: [10.3, 8.6],
+  { n: 5, card: 1, cat: 'open_burning', ai: 'open_burning', conf: 93, size: 'small', name: 'Empty plot', hint: 'Someone is burning waste', pos: [10.3, 8.6],
     desc: 'Waste is being burned in an empty plot, sending smoke over the road.', route: [DEPOT, [9.8, 2.9], [10.2, 6.4]] },
 ];
 const BADGES = [
@@ -629,7 +629,8 @@ function chooseCard(photo) {
   chooseCard.photo = photo;
 }
 function fromCard(cardN, photo, conf) {
-  const n = cardN; // cards 1 to 4 are spots 1 to 4
+  const n = (SPOTS.find((x) => x.card === cardN) || {}).n; // card 1 is spot 5 (burning); cards 2 to 4 are spots 2 to 4
+  if (!n) return chooseCard(photo);
   if (G.done.includes(n)) { toast(`Spot ${n} is already fixed. Try another card.`); return overview(); }
   world.aim('spot', n); focused = n; snap(n, photo, conf);
 }

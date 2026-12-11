@@ -44,6 +44,6 @@ no network calls after the page loads. Open it on a phone, or run `python3 -m ht
 
 ## Photo cards
 
-The printed cards are spots 1 to 4. "Snap a printed photo card" opens the camera; the photo is
+The printed cards are: card 1 open burning (spot 5), card 2 dumping (spot 2), card 3 debris (spot 3), card 4 plant waste (spot 4). Spot 1 (litter) has no card. "Snap a printed photo card" opens the camera; the photo is
 compared on the phone with the four card images (colour and layout, at a few crops and
 rotations). If it is not sure, the visitor taps the matching card.
