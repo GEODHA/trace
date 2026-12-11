@@ -169,11 +169,14 @@ function nextNotif() {
   sfx.notif(); el.classList.add('show');
   clearTimeout(el._t); el._t = setTimeout(() => { el.classList.remove('show'); setTimeout(nextNotif, 400); }, n.ms || 4600);
 }
-function badge() { const b = $('badge'); b.hidden = !G.unread; b.textContent = G.unread; $('phoneBtn').classList.toggle('pulse', !!G.unread || (NEAR && !active(NEAR) && !phoneOpen)); }
+function badge() { const b = $('badge'); b.hidden = !G.unread; b.textContent = G.unread; $('phoneBtn').classList.toggle('pulse', !phoneOpen && (!G.opened || !!G.unread || !!(NEAR && !active(NEAR)))); }
 
 // ---------- Phone open / close ----------
+const BUSY = ['analyze', 'posting', 'filing', 'verifying', 'docBuild', 'call'];
 function openPhone() {
-  if (phoneOpen || ovOpen) return; phoneOpen = true; G.unread = 0; badge();
+  if (phoneOpen || ovOpen) return; phoneOpen = true; G.unread = 0; G.opened = true;
+  const cv = view(); if (!BUSY.includes(cv.v) || (cv.v === 'filing' && cv.done)) { TAB = 'report'; V = [{ v: 'tab' }]; SHEET = null; D = null; }
+  badge();
   $('phoneWrap').classList.add('open'); document.body.classList.add('phone-up'); $('phoneWrap').setAttribute('aria-hidden', 'false');
   W.holdPhone(true); if (!isWide()) W.stop(); else W.setFree({ x0: 0, x1: window.innerWidth - 420, y0: 60, y1: window.innerHeight });
   render(); updPrompt();
@@ -228,8 +231,28 @@ const statusTag = (r) => ({
 
 // ---------- Report tab: StepCapture ----------
 function nearestStreet() { const p = W.pos(); let b = SPOTS[0], bd = 1e9; for (const s of SPOTS) { const d = Math.hypot(s.pos[0] - p.x, s.pos[1] - p.z); if (d < bd) { bd = d; b = s; } } return b.street; }
+function nextStep() {
+  const rs = G.reports.slice().sort((x, y) => (y.n === NEAR) - (x.n === NEAR));
+  for (const r of rs) {
+    if (r.status === 'new') return [`File spot ${r.n} on GBA Sahaaya so the ward office gets it.`, 'Submit to Sahaaya', 'sahaaya', r.id];
+    if (r.status === 'rejected') return [`GBA rejected spot ${r.n}. See why, then report it again.`, 'Open report', 'open', r.id];
+    if (r.status === 'closed') return [`GBA says spot ${r.n} is done. Check that it is really clean.`, 'Open report', 'open', r.id];
+    if (r.status === 'filed' && r.noResp) return [`No reply from GBA on spot ${r.n}. Escalate it.`, 'Open report', 'open', r.id];
+  }
+  const n = NEAR, a = n && active(n);
+  if (n && !a) return [`Spot ${n} is in frame. Tap the camera to report it.`];
+  const left = SPOTS.filter((s) => !active(s.n)).length;
+  if (left) return [`Walk to a yellow marker. ${left} spot${left > 1 ? 's' : ''} left to report.`, 'Show on map', 'tab', 'map'];
+  if (!G.docMade) return ['All spots reported. Make your ward report.', 'Open Account', 'tab', 'account'];
+  if (!G.done.has('docShare')) return ['Share your ward report with your neighbours.', 'Open Account', 'tab', 'account'];
+  return ['Waiting for GBA. Updates arrive as notifications.'];
+}
+function nextCard() {
+  const [t, b, a, v] = nextStep();
+  return `<div class="card next" id="nextC"><p class="lbl"><span>Next step</span></p><p class="t1">${esc(t)}</p>${b ? `<button class="btn sm" data-a="${a}" data-v="${esc(v)}">${esc(b)}</button>` : ''}</div>`;
+}
 function vCapture() {
-  return `${hdr('Report Waste', false, 'h1')}
+  return `${hdr('Report Waste', false, 'h1')}${nextCard()}
   <div class="surface" id="vfslot" data-a="shoot" role="button" aria-label="Tap to take photo"><div id="capOv"></div></div>
   <button class="card tap rowc" data-a="card"><span class="tile" style="background:#18231C">${I.cards}</span><span><p class="t1">Use a printed photo card</p><p class="t2">Snap one of the photos at the booth</p></span><span class="chev">${I.chev}</span></button>
   <div class="card rowc"><span class="tile" style="background:#2863A7">${I.pin}</span><span style="flex:1"><p class="t1">GPS location</p><p class="t2" id="gpsT">${esc(nearestStreet())}, Bengaluru</p></span></div>
@@ -240,6 +263,7 @@ function updCap() {
   const ov = $('capOv'); const v = view();
   const img = $('vfImg');
   if (ov && v.v === 'tab') {
+    const nc = $('nextC'); if (nc) { const h = nextCard(); if (nc.outerHTML !== h) nc.outerHTML = h; }
     const n = NEAR, r = n && active(n);
     if (img) img.src = n ? (SPOTS[n - 1].card ? cardSrc(SPOTS[n - 1].card) : placeholder(n)) : placeholder(1);
     if (n && (!r || r.status === 'rejected')) ov.innerHTML = `<div class="fr hit"></div><span class="okb">Spot ${n} in frame</span><div class="ov2"><div class="shut">${I.cam}</div><b>Tap to take photo</b><small>Keep the waste issue clearly in frame.</small></div>`;
@@ -327,7 +351,7 @@ function vSubmitted(v) {
   <div class="card"><div class="kv"><span>Category</span><span><span class="dot" style="background:${c.color}"></span> ${c.label}</span></div><div class="kv"><span>Size</span><span>${esc(SIZES.find((x) => x[0] === r.size)[1])}</span></div>
   <div class="kv"><span>AI Summary</span><span>${esc(r.desc)}</span></div><div class="kv"><span>Location</span><span>${esc(s.street)}${r.landmark ? ', near ' + esc(r.landmark) : ''}</span></div></div>
   <p class="lbl">What you can do next</p>
-  ${actionCard('#2563eb', I.gov, 'Submit an Official Complaint', 'File a formal complaint with GBA and track it.', 'Connect &amp; Submit', 'sahaaya', r.id)}
+  ${actionCard('#2563eb', I.gov, 'Submit an Official Complaint', 'File a formal complaint with GBA and track it.', 'Submit to Sahaaya', 'sahaaya', r.id)}
   ${rightsCard()}
   ${actionCard('#7c3aed', I.people, 'Stuck? Get Help For Escalating Issues', 'Broseph volunteers can help escalate ignored complaints.', 'Visit broseph.in', 'broseph', '')}
   ${actionCard('#16a34a', I.leaf, 'Segregation guide', '4 stream rules &amp; hard to recycle disposal options.', 'Open guide', 'seg', '')}
@@ -344,7 +368,7 @@ function rightsCard() {
 function sahaaya(id) {
   const r = byId(id); if (!r) return;
   if (r.status !== 'new' && r.status !== 'closed' && r.status !== 'rejected') return go({ v: 'detail', id });
-  if (!G.gba) return go({ v: 'connect', id, step: 'phone', phone: '', otp: '' });
+  if (!G.gba) G.gba = '98•••••210';
   file(r);
 }
 function vConnect(v) {
@@ -820,7 +844,7 @@ function reset() {
 setInterval(() => { if (performance.now() - lastTap > 240000 && G.started) { lastTap = performance.now(); reset(); } }, 15000);
 
 // ---------- Start ----------
-$('logo').src = A('img/logo.png'); $('phIcon').src = A('img/logo.png');
+$('logo').src = A('img/logo.png');
 if (coarse && !fallback) $('joy').hidden = false; else if (!fallback) $('keys').hidden = false;
 if (fallback) drawFallback();
 soundIcon(); updTasks(); render(); intro();

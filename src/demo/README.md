@@ -23,13 +23,14 @@ no network calls after the page loads. Run `python3 -m http.server` in `public/d
 ## What a visitor does
 
 - **Walk:** joystick or tap the ground on a phone; WASD, arrow keys or a click on a computer.
-  `P` opens and closes the phone. On a computer the phone sits on the right and the street stays
+  `P` or the green Open phone button opens and closes the phone. It always opens on the Report
+  tab, where a Next step card says what to do and has a button for it. On a computer the phone sits on the right and the street stays
   playable.
 - **Report:** the phone's Report tab shows a live camera view of the street. Near a spot, a tap
   takes the photo, then Analyzing Photo, the AI suggestion (spot 4 is deliberately wrong at 64%),
   size, description and Submit Report, as in the app.
-- **File on Sahaaya:** Connect & Submit runs the GBA account link (phone number, OTP arrives as a
-  pretend SMS and fills itself in), then files the complaint and shows its ID.
+- **File on Sahaaya:** Submit to Sahaaya files the complaint straight away (the real app's GBA
+  account link and OTP are skipped to keep it quick) and shows its ID.
 - **Follow up:** GBA updates arrive as notifications on a fast clock (a game day is 8 seconds).
   - Spots 1 and 5: the truck comes, GBA closes it, the visitor confirms with a cleanup photo.
   - Spot 2: GBA closes it but nobody cleaned it. A cleanup photo fails; "Yes, still there" or
