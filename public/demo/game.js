@@ -251,14 +251,17 @@ const statusTag = (r) => ({
 
 // ---------- Report tab: StepCapture ----------
 function nearestStreet() { const p = W.pos(); let b = SPOTS[0], bd = 1e9; for (const s of SPOTS) { const d = Math.hypot(s.pos[0] - p.x, s.pos[1] - p.z); if (d < bd) { bd = d; b = s; } } return b.street; }
+let MODE = 'street';
 function nextStep() {
-  const rs = G.reports.slice().sort((x, y) => (y.n === NEAR) - (x.n === NEAR));
+  const card = MODE === 'card';
+  const rs = G.reports.filter((r) => isCard(r.n) === card).sort((x, y) => (y.n === NEAR) - (x.n === NEAR));
   for (const r of rs) {
     if (r.status === 'new') return [`File ${where(r.n)} on GBA Sahaaya so the ward office gets it.`, 'Submit to Sahaaya', 'sahaaya', r.id];
     if (r.status === 'rejected') return [`GBA rejected ${where(r.n)}. See why, then report it again.`, 'Open report', 'open', r.id];
     if (r.status === 'closed') return [`GBA says ${where(r.n)} is done. Check that it is really clean.`, 'Open report', 'open', r.id];
     if (r.status === 'filed' && r.noResp) return [`No reply from GBA on ${where(r.n)}. Escalate it.`, 'Open report', 'open', r.id];
   }
+  if (card) return [G.reports.some((r) => isCard(r.n)) ? 'Report another photo card, or switch to Street to clean up the street.' : 'Snap one of the printed photos at the booth, or tap the card you have.'];
   const n = NEAR, a = n && active(n);
   if (n && !a) return [`Spot ${n} is in frame. Tap the camera to report it.`];
   const left = SPOTS.filter((s) => !active(s.n)).length;
@@ -272,9 +275,14 @@ function nextCard() {
   return `<div class="card next" id="nextC"><p class="lbl"><span>Next step</span></p><p class="t1">${esc(t)}</p>${b ? `<button class="btn sm" data-a="${a}" data-v="${esc(v)}">${esc(b)}</button>` : ''}</div>`;
 }
 function vCapture() {
-  return `${hdr('Report Waste', false, 'h1')}${nextCard()}
-  <div class="surface" id="vfslot" data-a="shoot" role="button" aria-label="Tap to take photo"><div id="capOv"></div></div>
-  <button class="card tap rowc" data-a="card"><span class="tile" style="background:#18231C">${I.cards}</span><span><p class="t1">Use a printed photo card</p><p class="t2">Snap one of the photos at the booth</p></span><span class="chev">${I.chev}</span></button>
+  const card = MODE === 'card';
+  const sw = `<div class="mode" role="group" aria-label="What to report"><button class="${card ? '' : 'on'}" data-a="mode" data-v="street" aria-pressed="${!card}">${I.pin}Street</button><button class="${card ? 'on' : ''}" data-a="mode" data-v="card" aria-pressed="${card}">${I.cards}Card</button></div>`;
+  const cam = card ? `<button class="cardcam" data-a="card"><span class="shut">${I.cam}</span><b>Snap a photo card</b><small>Hold the phone over one of the printed photos at the booth</small></button>
+  <p class="lbl"><span>Or tap the card you have</span></p>
+  <div class="cmp c4">${[1, 2, 3, 4, 5, 6, 7, 8].map((i) => { const r = active(10 + i); return `<div><button data-a="cardPick" data-v="${i}" aria-label="Photo card ${i}"><img src="${cardSrc(i)}" alt=""></button><span>${i}</span>${r ? `<i class="${r.status === 'resolved' ? 'ok' : ''}">${r.status === 'resolved' ? '✓' : '•'}</i>` : ''}</div>`; }).join('')}</div>`
+    : '<div class="surface" id="vfslot" data-a="shoot" role="button" aria-label="Tap to take photo"><div id="capOv"></div></div>';
+  return `<div class="hdr m"><h1>Report Waste</h1>${sw}</div>${nextCard()}
+  ${cam}
   <div class="card loc"><div class="rowc"><span class="tile soft">${I.pin}</span><span style="flex:1;min-width:0"><p class="t1">GPS location</p><p class="t2" id="gpsT">${esc(nearestStreet())}, Bengaluru</p><p class="cap">Tap to adjust</p></span></div>
   <p class="auto">${I.spark}<span>GEODHA auto-detects your location when you take a photo.</span></p></div>
   <button class="card tap rowc" data-a="realOnly"><span class="tile" style="background:#dc2626">${I.bug}</span><span><p class="t1">Help fight dengue<span class="beta">BETA</span></p><p class="t2">Check and report possible breeding spots.</p></span><span class="chev">${I.chev}</span></button>
@@ -289,14 +297,14 @@ function updCap() {
     if (img) img.src = n ? (SPOTS[n - 1].card ? cardSrc(SPOTS[n - 1].card) : placeholder(n)) : placeholder(1);
     if (n && (!r || r.status === 'rejected')) ov.innerHTML = `<div class="fr hit"></div><span class="okb">Spot ${n} in frame</span><div class="ov2"><div class="shut">${I.cam}</div><b>Tap to take photo</b><small>Keep the waste issue clearly in frame.</small></div>`;
     else if (n && r) ov.innerHTML = `<div class="fr"></div><div class="warnb">${r.status === 'resolved' ? `Spot ${n} is verified clean.` : `You already reported spot ${n}. Tap to open it.`}</div><div class="ov2"><b>${esc(SPOTS[n - 1].name)}</b><small>${r.status === 'resolved' ? 'Nice work.' : 'Follow it up from your report.'}</small></div>`;
-    else ov.innerHTML = `<div class="fr"></div><div class="warnb">${isWide() ? 'Walk up to a yellow marker to report it.' : 'Put your phone away and walk up to a yellow marker.'}</div><div class="ov2"><div class="shut">${I.cam}</div><b>Tap to take photo</b><small>Keep the waste issue clearly in frame.</small></div>`;
+    else ov.innerHTML = `<div class="fr"></div><div class="warnb">${isWide() ? 'Walk up to a yellow marker to report it.' : 'Close the phone and walk up to a yellow marker.'}</div><div class="ov2"><div class="shut">${I.cam}</div><b>Tap to take photo</b><small>Keep the waste issue clearly in frame.</small></div>`;
     const g = $('gpsT'); if (g) g.textContent = `${nearestStreet()}, Bengaluru`;
   }
   if (ov && v.v === 'clean') {
     const r = byId(v.id), ok = NEAR === r.n;
     if (img) img.src = ok ? (W.isDirty(r.n) ? (SPOTS[r.n - 1].card ? cardSrc(SPOTS[r.n - 1].card) : placeholder(r.n)) : placeholder(r.n)) : placeholder(r.n);
     ov.innerHTML = ok ? `<div class="fr hit"></div><span class="okb">At spot ${r.n}</span><div class="ov2"><div class="shut">${I.cam}</div><b>Take cleanup photo</b><small>Same spot, same angle as before.</small></div>`
-      : `<div class="fr"></div><div class="warnb">Move within about 300 metres of the report and take a new photo.</div><div class="ov2"><b>${isWide() ? `Walk to spot ${r.n}: ${esc(SPOTS[r.n - 1].name)}` : `Put your phone away and walk to spot ${r.n}`}</b></div>`;
+      : `<div class="fr"></div><div class="warnb">Move within about 300 metres of the report and take a new photo.</div><div class="ov2"><b>${isWide() ? `Walk to spot ${r.n}: ${esc(SPOTS[r.n - 1].name)}` : `Close the phone and walk to spot ${r.n}`}</b></div>`;
   }
 }
 
@@ -632,12 +640,14 @@ const ACT = {
   realOnly: () => toast('That part is in the real GEODHA app'),
   photoR: (id) => { const r = byId(id); SHEET = `<div class="grab"></div><p class="t1">Uploaded photo</p><div class="ph" style="margin-top:10px"><img src="${r.photo}" alt=""></div><button class="btn w sm" data-a="sheetX">Close</button>`; render(); },
   shoot: () => {
-    const n = NEAR; if (!n) { sfx.buzz(); return toast(isWide() ? 'Walk up to a yellow marker first' : 'Put your phone away and walk to a yellow marker'); }
+    const n = NEAR; if (!n) { sfx.buzz(); return toast(isWide() ? 'Walk up to a yellow marker first' : 'Close the phone and walk to a yellow marker'); }
     const r = active(n);
     if (r && r.status !== 'rejected') return go({ v: 'detail', id: r.id });
     startReport(n, snapPhoto(n), r ? r.id : null);
   },
   card: () => { const c = $('cam'); c.value = ''; c.click(); },
+  mode: (m) => { MODE = m === 'card' ? 'card' : 'street'; render(); },
+  cardPick: (i) => fromCard(+i, cardSrc(+i)),
   cat: (id) => { D.cat = id; D.edited = id !== D.ai; render(); },
   size: (id) => { D.size = id; render(); }, sizeHelp: () => { D.sizeHelp = !D.sizeHelp; render(); },
   submitReport: () => { if (D && !D.loading) submitReport(); },
@@ -781,7 +791,7 @@ function intro() {
     <li><i style="background:#18231C;color:#fff">${sv('<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>', 18)}</i>Open your phone to report, track and follow up</li>
     <li><i style="background:#16864F;color:#fff">★</i>Finish the tasks and see your score</li>
   </ul>
-  <p class="sub">Have a printed photo card from the booth? Open the phone and tap <b>Use a printed photo card</b>.</p>
+  <p class="sub">Have a printed photo card from the booth? Open the phone and switch to <b>Card</b> at the top of the Report screen.</p>
   <button class="gbtn" data-o="start">Start</button>`);
 }
 function tasksPanel() {

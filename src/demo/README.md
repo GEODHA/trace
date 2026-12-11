@@ -26,7 +26,7 @@ no network calls after the page loads. Run `python3 -m http.server` in `public/d
 ## What a visitor does
 
 - **Walk:** joystick or tap the ground on a phone; WASD, arrow keys or a click on a computer.
-  `P` or the green Open phone button opens and closes the phone. It always opens on the Report
+  `P` or the green Open phone button opens the phone; the red Close phone bar above it closes it. It always opens on the Report
   tab, where a Next step card says what to do and has a button for it. On a computer the phone sits on the right and the street stays
   playable.
 - **Report:** the phone's Report tab shows a live camera view of the street. Near a spot, a tap
@@ -73,9 +73,12 @@ are placeholders that say they are in the real app.
 
 Card 1 open burning (spot 5), card 2 dumping (spot 2), card 3 construction debris (spot 3),
 card 4 plant waste (spot 4), cards 5 and 6 more dumping and cards 7 and 8 animals at garbage
-(all spot 2). Spot 1 (litter) has no card. "Use a printed photo card" on the Report tab opens the
+(all spot 2). Spot 1 (litter) has no card. Card mode on the Report tab opens the
 camera; the photo is compared on the phone with the eight card images (colour and layout, at a few
 crops and rotations). If it is not sure, the visitor taps the matching card.
+
+The Report screen has a Street / Card switch next to its title. Card mode shows a "Snap a photo card"
+button and the eight cards to tap directly, with a dot on cards already reported.
 
 A card makes its own report ("Photo card N, near the SolveCon booth"), separate from the five street
 spots: it does not move the player, change a street spot or count toward the five. It goes through
