@@ -890,6 +890,34 @@ setInterval(tickDay, 1000);
 setInterval(() => { if (phoneOpen) { const sb = document.querySelector('.sb span'); if (sb) sb.textContent = clock(); } }, 20000);
 $('phoneBtn').addEventListener('click', () => { lastTap = performance.now(); sfx.unlock(); if (!G.started) return; phoneOpen ? closePhone() : openPhone(); });
 $('closePh').addEventListener('click', () => { lastTap = performance.now(); closePhone(); });
+// Swipe the phone down to put it away: from the top strip any time, or from the screen when it is scrolled to the top.
+(() => {
+  const wrap = $('phoneWrap'); let sw = null;
+  const setDy = (y) => wrap.style.setProperty('--dy', y + 'px');
+  wrap.addEventListener('touchstart', (e) => {
+    if (!phoneOpen || e.touches.length !== 1 || SHEET) { sw = null; return; }
+    const t = e.target, top = $('phTop').contains(t) && !$('closePh').contains(t), sc = $('scr').querySelector('.body');
+    if (!top && (t.closest('input,textarea,select') || (sc && sc.scrollTop > 2))) { sw = null; return; }
+    sw = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: performance.now(), dy: 0, top, on: false };
+  }, { passive: true });
+  wrap.addEventListener('touchmove', (e) => {
+    if (!sw) return; const p = e.touches[0], dx = p.clientX - sw.x, dy = p.clientY - sw.y;
+    if (!sw.on) {
+      if (Math.abs(dy) < 8 && Math.abs(dx) < 8) return;
+      const sc = $('scr').querySelector('.body');
+      if (dy <= 0 || Math.abs(dx) > dy || (!sw.top && sc && sc.scrollTop > 2)) { sw = null; return; }
+      sw.on = true; wrap.classList.add('drag');
+    }
+    e.preventDefault(); sw.dy = Math.max(0, dy); setDy(sw.dy);
+  }, { passive: false });
+  const end = () => {
+    if (!sw) return; const s = sw; sw = null; wrap.classList.remove('drag');
+    if (!s.on) return;
+    const v = s.dy / Math.max(1, performance.now() - s.t);
+    if (s.dy > 120 || (s.dy > 50 && v > 0.6)) { lastTap = performance.now(); closePhone(); setTimeout(() => setDy(0), 400); } else setDy(0);
+  };
+  wrap.addEventListener('touchend', end); wrap.addEventListener('touchcancel', end);
+})();
 const menuSet = (on) => { $('menu').hidden = !on; $('menuBtn').setAttribute('aria-expanded', on); };
 $('menuBtn').addEventListener('click', (e) => { e.stopPropagation(); lastTap = performance.now(); menuSet($('menu').hidden); });
 document.addEventListener('pointerdown', (e) => { if (!$('menu').hidden && !e.target.closest('.hl')) menuSet(false); });

@@ -26,7 +26,7 @@ no network calls after the page loads. Run `python3 -m http.server` in `public/d
 ## What a visitor does
 
 - **Walk:** joystick or tap the ground on a phone; WASD, arrow keys or a click on a computer.
-  `P` or the green Open phone button opens the phone; the red Close phone bar above it closes it. It always opens on the Report
+  `P` or the green Open phone button opens the phone; the round ✕ at its top right, a swipe down (from the strip above it, or from the screen when it is scrolled to the top) or `Esc` closes it. It always opens on the Report
   tab, where a Next step card says what to do and has a button for it. On a computer the phone sits on the right and the street stays
   playable.
 - **Report:** the phone's Report tab shows a live camera view of the street. Near a spot, a tap
