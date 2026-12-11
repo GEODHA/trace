@@ -96,9 +96,10 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 /* ---------- The phone ---------- */
 #phoneWrap{position:fixed;left:50%;bottom:0;transform:translate(-50%,105%);z-index:40;display:flex;flex-direction:column;align-items:center;gap:8px;padding-bottom:calc(6px + env(safe-area-inset-bottom));transition:transform .35s cubic-bezier(.2,1,.3,1);width:min(100vw,430px)}
 #phoneWrap.open{transform:translate(-50%,0)}
-#closePh{display:flex;align-items:center;gap:6px;height:38px;padding:0 16px;border:2px solid var(--ink);border-radius:999px;background:var(--y);box-shadow:3px 3px 0 var(--ink);font-weight:800;font-size:14px}
-#phone{position:relative;width:calc(100% - 12px);height:min(calc(100dvh - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),860px);background:#0f1511;border-radius:40px;padding:9px;box-shadow:0 10px 40px rgba(0,0,0,.35),inset 0 0 0 2px #333}
-@supports not (height:100dvh){#phone{height:min(calc(100vh - 70px),860px)}}
+#closePh{display:flex;align-items:center;justify-content:center;gap:10px;height:52px;min-width:250px;padding:0 24px;border:3px solid var(--ink);border-radius:999px;background:var(--y);color:var(--ink);box-shadow:4px 4px 0 var(--ink);font-weight:800;font-size:17px}
+#closePh:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink)}
+#phone{position:relative;width:calc(100% - 12px);height:min(calc(100dvh - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),860px);background:#0f1511;border-radius:40px;padding:9px;box-shadow:0 10px 40px rgba(0,0,0,.35),inset 0 0 0 2px #333}
+@supports not (height:100dvh){#phone{height:min(calc(100vh - 84px),860px)}}
 #scr{position:relative;width:100%;height:100%;border-radius:32px;overflow:hidden;background:var(--bg)}
 body.phone-up #hud{opacity:0;pointer-events:none}
 body.phone-up #hud>*{pointer-events:none}
@@ -107,7 +108,7 @@ body.phone-up #hud>*{pointer-events:none}
   body.phone-up #hud>*{pointer-events:auto}
   #phoneWrap{left:auto;right:26px;bottom:0;width:390px;transform:translateY(110%)}
   #phoneWrap.open{transform:translateY(0)}
-  #phone{height:min(calc(100vh - 116px),820px)}
+  #phone{height:min(calc(100vh - 130px),820px)}
   #joy{display:none}
 }
 
@@ -256,6 +257,56 @@ body.phone-up #hud>*{pointer-events:none}
 .fallback button.here{background:var(--y)}
 @media (max-height:640px){.hdr h1{font-size:24px}.btn{min-height:46px}.tab{height:46px;width:46px}.body{padding-bottom:96px}#joy{width:112px;height:112px}#joy .k{width:48px;height:48px;margin:-24px 0 0 -24px}#phoneBtn{width:84px;height:104px}#phoneBtn .sc svg{width:40px;height:40px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* top menu */
+.hl{position:relative;display:flex;align-items:center;gap:6px}
+#menuBtn{width:40px;padding:0;justify-content:center}
+#menu{position:absolute;left:0;top:calc(100% + 8px);min-width:220px;background:var(--card);border:2px solid var(--ink);border-radius:16px;box-shadow:4px 4px 0 var(--ink);padding:6px;display:flex;flex-direction:column;z-index:20}
+#menu[hidden]{display:none}
+#menu a{display:flex;flex-direction:column;padding:9px 12px;border-radius:10px;color:var(--ink);text-decoration:none}
+#menu a+a{border-top:1.5px solid var(--soft)}
+#menu a:hover{background:var(--gs)}
+#menu b{font-size:15px}#menu small{color:var(--mute);font-size:12.5px;font-weight:600}
+/* hide the developer log lines in the phone */
+.api{display:none!important}
+/* location card, like the app */
+.card.loc{background:var(--gs)}
+.tile.soft{background:var(--card);color:var(--g)}
+.tile.sm{width:38px;height:38px;border-radius:12px}
+.card.loc .cap{font-size:12px;font-weight:800;color:var(--g7);margin:3px 0 0}
+.auto{display:flex;gap:8px;align-items:flex-start;margin:10px 0 0;padding:8px 10px;background:var(--card);border:2px solid var(--ink);border-radius:12px;font-size:13px;font-weight:700;line-height:1.35}
+.auto svg{flex:none;width:18px;height:18px;color:var(--g)}
+.mini-spin{width:18px;height:18px;flex:none;border-radius:50%;border:3px solid rgba(24,35,28,.2);border-top-color:var(--ink);animation:rot .8s linear infinite;display:inline-block}
+.mini-spin.w{border-color:rgba(255,255,255,.35);border-top-color:#fff}
+@keyframes rot{to{transform:rotate(360deg)}}
+/* AI reading card */
+.card.think{display:flex;gap:12px;align-items:center}
+.think .th{position:relative;width:84px;height:84px;flex:none;border:2px solid var(--ink);border-radius:14px;overflow:hidden;background:#000}
+.think .th img{width:100%;height:100%;object-fit:cover;display:block}
+.think .sweep{position:absolute;left:0;right:0;height:45%;top:-45%;background:linear-gradient(180deg,transparent,rgba(102,204,0,.7),transparent);animation:scan 1.1s linear infinite}
+.live{display:inline-flex;align-items:center;gap:4px;margin-left:6px;padding:0 7px;border:2px solid var(--ink);border-radius:999px;background:var(--ink);color:#fff;font-size:11px;vertical-align:2px}
+.live i{width:6px;height:6px;border-radius:50%;background:#66CC00;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.25}}
+.meter{height:8px;border:2px solid var(--ink);border-radius:999px;margin-top:8px;overflow:hidden;background:var(--card)}
+.meter i{display:block;height:100%;width:40%;background:var(--g);animation:mtr 1.4s ease-in-out infinite}
+@keyframes mtr{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
+.think+.steps{margin:0 4px 14px}
+/* review fields */
+.sz{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
+.sz .t1{margin:0;display:flex;align-items:center;gap:6px}
+.qm{width:24px;height:24px;border-radius:50%;border:2px solid var(--ink);background:var(--card);font-weight:800;font-size:13px;padding:0;line-height:1}
+.sseg{display:flex;border:2px solid var(--ink);border-radius:999px;overflow:hidden;background:var(--card)}
+.sseg button{border:0;background:none;height:38px;padding:0 12px;font-weight:700;font-size:13.5px}
+.sseg button+button{border-left:2px solid var(--ink)}
+.sseg button.sel{background:var(--g);color:#fff}
+.fld{position:relative;margin:4px 0 14px}
+.fl{display:block;font-weight:800;font-size:13px;margin:0 0 6px 4px}
+.fld .hint{display:flex;align-items:center;gap:5px}.fld .hint svg{width:14px;height:14px;color:var(--g)}
+.navb{position:sticky;bottom:-2px;display:grid;grid-template-columns:1fr 1.6fr;gap:10px;padding:10px 0 4px;background:linear-gradient(180deg,rgba(231,246,237,0),var(--bg) 30%)}
+.navb .btn{margin-top:0}
+.navb svg{width:18px;height:18px}
+.links{display:flex;gap:8px;margin-top:10px}
+.links .tag{padding:5px 12px;font-size:13px}.links svg{width:15px;height:15px}
 </style>
 <script>
 // The demo lives in a folder. If it was opened as ".../demo" with no slash, load the code from ".../demo/".
@@ -266,7 +317,13 @@ var s=document.createElement('script');s.type='module';s.src=pre+'game.js';docum
 <body>
 <canvas id="c" aria-label="A small street with garbage spots. Walk around and report them with your phone."></canvas>
 <div id="hud">
-  <img id="logo" alt="GEODHA">
+  <div class="hl"><img id="logo" alt="GEODHA"><button class="pill" id="menuBtn" aria-label="Menu" aria-expanded="false" aria-controls="menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <nav id="menu" hidden>
+      <a href="https://www.geodha.org" target="_blank" rel="noopener"><b>geodha.org</b><small>About GEODHA</small></a>
+      <a href="https://www.instagram.com/geodha_org" target="_blank" rel="noopener"><b>Instagram</b><small>@geodha_org</small></a>
+      <a href="https://play.google.com/store/apps/details?id=com.geodha.community" target="_blank" rel="noopener"><b>Get the app</b><small>Google Play</small></a>
+      <a href="https://apps.apple.com/app/id6779552306" target="_blank" rel="noopener"><b>Get the app</b><small>App Store</small></a>
+    </nav></div>
   <div class="hr">
     <span class="pill day" id="day" hidden>Day 1</span>
     <span class="pill" id="pts"><i>★</i><span id="ptsN">0</span></span>
@@ -279,7 +336,7 @@ var s=document.createElement('script');s.type='module';s.src=pre+'game.js';docum
 <div id="keys" hidden>Walk: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or click the ground · Phone: <kbd>P</kbd></div>
 <button id="phoneBtn" aria-label="Open your phone"><span class="sc"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 2.8h3.1c.5 0 .9.3 1 .8l1.1 4c.1.4 0 .8-.3 1.1l-1.9 1.6a12.6 12.6 0 0 0 4.1 4.1l1.6-1.9c.3-.3.7-.4 1.1-.3l4 1.1c.5.1.8.5.8 1v3.1c0 1.2-1 2.1-2.2 2C10.2 19 5 13.8 4.6 5c-.1-1.2.8-2.2 2-2.2z"/></svg></span><span class="lb">Open phone</span><span class="bd" id="badge" hidden>0</span></button>
 <div id="phoneWrap" aria-hidden="true">
-  <button id="closePh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>Put phone away</button>
+  <button id="closePh"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg>Put phone away</button>
   <div id="phone"><div id="scr"></div></div>
 </div>
 <div id="notif" role="status"></div>

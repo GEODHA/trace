@@ -65,6 +65,7 @@ const TASKS = [
   { id: 'again', pts: 60, t: 'Report again after a rejection', s: 'File a new report when GBA rejects one' },
   { id: 'follow', pts: 30, t: 'Answer a follow-up', s: '"Is this issue still there?"' },
   { id: 'share', pts: 30, t: 'Share a report', s: 'Get more people to notice a spot' },
+  { id: 'card', pts: 40, t: 'Report a printed photo card', s: 'Snap one of the photos at the booth' },
   { id: 'rights', pts: 20, t: 'Know your rights', s: 'Read the rules and fines for dumping' },
 ];
 const MAX = TASKS.reduce((a, t) => a + t.pts, 0) + 5 * 35;
@@ -79,6 +80,25 @@ const day = () => (G.started ? 1 + Math.floor((performance.now() - G.startAt) / 
 const ageOf = (r) => day() - r.day;
 const active = (n) => { for (let i = G.reports.length - 1; i >= 0; i--) { const r = G.reports[i]; if (r.n === n && r.status !== 'replaced') return r; } return null; };
 const byId = (id) => G.reports.find((r) => r.id === id);
+// Printed photo cards make their own reports (n = 10 + card number), separate from the 5 street spots.
+const CARD_DEF = {
+  1: ['open_burning', 'small', 'Waste is being burned in the open, sending smoke over the road.'],
+  2: ['open_dump', 'medium', 'Mixed household waste dumped against a wall, right under a sign asking people not to throw garbage here.'],
+  3: ['construction_debris', 'medium', 'Broken building material and other debris dumped by the roadside.'],
+  4: ['plant_waste', 'large', 'Coconut fronds and garden waste piled up with plastic bags.'],
+  5: ['open_dump', 'medium', 'Mixed waste has been dumped in the open, forming a black spot.'],
+  6: ['open_dump', 'medium', 'Mixed waste has been dumped in the open, forming a black spot.'],
+  7: ['open_dump', 'medium', 'Garbage dumped in the open, with stray animals feeding on it.'],
+  8: ['open_dump', 'medium', 'Garbage dumped in the open, with stray animals feeding on it.'],
+};
+const isCard = (n) => n > 10;
+const spot = (n) => {
+  if (!isCard(n)) return SPOTS[n - 1];
+  const k = n - 10, [c, size, desc] = CARD_DEF[k];
+  return { n, card: k, cat: c, ai: c, conf: 90, size, desc, name: `Photo card ${k}`, street: 'Near the SolveCon booth', pos: null };
+};
+const where = (n) => (isCard(n) ? `photo card ${n - 10}` : `spot ${n}`);
+const dirty = (r) => (isCard(r.n) ? !r.cleaned : W.isDirty(r.n));
 const count = (f) => SPOTS.filter((s) => G.reports.some((r) => r.n === s.n && f(r))).length;
 
 // ---------- Sound (tiny synth, starts on the first tap) ----------
@@ -132,8 +152,8 @@ W.canMove = () => G.started && !ovOpen && !(phoneOpen && !isWide());
 function placeholder(n) {
   const c = document.createElement('canvas'); c.width = 480; c.height = 360; const x = c.getContext('2d');
   x.fillStyle = '#9BD06A'; x.fillRect(0, 0, 480, 360); x.fillStyle = '#7A6A55'; x.beginPath(); x.ellipse(240, 220, 170, 80, 0, 0, 7); x.fill();
-  for (let i = 0; i < 40; i++) { x.fillStyle = ['#E53935', '#FDD835', '#1E88E5', '#ECEFF1', '#8D6E63'][i % 5]; x.fillRect(110 + ((i * 53) % 260), 170 + ((i * 29) % 90), 22, 14); }
-  x.fillStyle = '#18231C'; x.font = '800 28px Inter, sans-serif'; x.fillText(`Spot ${n}: ${SPOTS[n - 1].name}`, 20, 44); return c.toDataURL('image/jpeg', 0.8);
+  if (!isCard(n)) for (let i = 0; i < 40; i++) { x.fillStyle = ['#E53935', '#FDD835', '#1E88E5', '#ECEFF1', '#8D6E63'][i % 5]; x.fillRect(110 + ((i * 53) % 260), 170 + ((i * 29) % 90), 22, 14); }
+  x.fillStyle = '#18231C'; x.font = '800 28px Inter, sans-serif'; if (isCard(n)) x.fillText('Spot cleaned', 20, 336); else x.fillText(`Spot ${n}: ${SPOTS[n - 1].name}`, 20, 44); return c.toDataURL('image/jpeg', 0.8);
 }
 const cardSrc = (i) => A(`img/card${i}.jpg`);
 function snapPhoto(n) { const p = W.photo(); if (p) return p; const s = SPOTS[n - 1]; return s.card ? cardSrc(s.card) : placeholder(n); }
@@ -172,10 +192,10 @@ function nextNotif() {
 function badge() { const b = $('badge'); b.hidden = !G.unread; b.textContent = G.unread; $('phoneBtn').classList.toggle('pulse', !phoneOpen && (!G.opened || !!G.unread || !!(NEAR && !active(NEAR)))); }
 
 // ---------- Phone open / close ----------
-const BUSY = ['analyze', 'posting', 'filing', 'verifying', 'docBuild', 'call'];
+const BUSY = ['posting', 'filing', 'verifying', 'docBuild', 'call'];
 function openPhone() {
   if (phoneOpen || ovOpen) return; phoneOpen = true; G.unread = 0; G.opened = true;
-  const cv = view(); if (!BUSY.includes(cv.v) || (cv.v === 'filing' && cv.done)) { TAB = 'report'; V = [{ v: 'tab' }]; SHEET = null; D = null; }
+  const cv = view(); const busy = (BUSY.includes(cv.v) && !(cv.v === 'filing' && cv.done)) || (cv.v === 'review' && D && D.loading); if (!busy) { TAB = 'report'; V = [{ v: 'tab' }]; SHEET = null; D = null; }
   badge();
   $('phoneWrap').classList.add('open'); document.body.classList.add('phone-up'); $('phoneWrap').setAttribute('aria-hidden', 'false');
   W.holdPhone(true); if (!isWide()) W.stop(); else W.setFree({ x0: 0, x1: window.innerWidth - 420, y0: 60, y1: window.innerHeight });
@@ -234,10 +254,10 @@ function nearestStreet() { const p = W.pos(); let b = SPOTS[0], bd = 1e9; for (c
 function nextStep() {
   const rs = G.reports.slice().sort((x, y) => (y.n === NEAR) - (x.n === NEAR));
   for (const r of rs) {
-    if (r.status === 'new') return [`File spot ${r.n} on GBA Sahaaya so the ward office gets it.`, 'Submit to Sahaaya', 'sahaaya', r.id];
-    if (r.status === 'rejected') return [`GBA rejected spot ${r.n}. See why, then report it again.`, 'Open report', 'open', r.id];
-    if (r.status === 'closed') return [`GBA says spot ${r.n} is done. Check that it is really clean.`, 'Open report', 'open', r.id];
-    if (r.status === 'filed' && r.noResp) return [`No reply from GBA on spot ${r.n}. Escalate it.`, 'Open report', 'open', r.id];
+    if (r.status === 'new') return [`File ${where(r.n)} on GBA Sahaaya so the ward office gets it.`, 'Submit to Sahaaya', 'sahaaya', r.id];
+    if (r.status === 'rejected') return [`GBA rejected ${where(r.n)}. See why, then report it again.`, 'Open report', 'open', r.id];
+    if (r.status === 'closed') return [`GBA says ${where(r.n)} is done. Check that it is really clean.`, 'Open report', 'open', r.id];
+    if (r.status === 'filed' && r.noResp) return [`No reply from GBA on ${where(r.n)}. Escalate it.`, 'Open report', 'open', r.id];
   }
   const n = NEAR, a = n && active(n);
   if (n && !a) return [`Spot ${n} is in frame. Tap the camera to report it.`];
@@ -255,7 +275,8 @@ function vCapture() {
   return `${hdr('Report Waste', false, 'h1')}${nextCard()}
   <div class="surface" id="vfslot" data-a="shoot" role="button" aria-label="Tap to take photo"><div id="capOv"></div></div>
   <button class="card tap rowc" data-a="card"><span class="tile" style="background:#18231C">${I.cards}</span><span><p class="t1">Use a printed photo card</p><p class="t2">Snap one of the photos at the booth</p></span><span class="chev">${I.chev}</span></button>
-  <div class="card rowc"><span class="tile" style="background:#2863A7">${I.pin}</span><span style="flex:1"><p class="t1">GPS location</p><p class="t2" id="gpsT">${esc(nearestStreet())}, Bengaluru</p></span></div>
+  <div class="card loc"><div class="rowc"><span class="tile soft">${I.pin}</span><span style="flex:1;min-width:0"><p class="t1">GPS location</p><p class="t2" id="gpsT">${esc(nearestStreet())}, Bengaluru</p><p class="cap">Tap to adjust</p></span></div>
+  <p class="auto">${I.spark}<span>GEODHA auto-detects your location when you take a photo.</span></p></div>
   <button class="card tap rowc" data-a="realOnly"><span class="tile" style="background:#dc2626">${I.bug}</span><span><p class="t1">Help fight dengue<span class="beta">BETA</span></p><p class="t2">Check and report possible breeding spots.</p></span><span class="chev">${I.chev}</span></button>
   <button class="card tap rowc" data-a="realOnly"><span class="tile" style="background:#16864F">${I.truck}</span><span><p class="t1">Garbage truck came today?</p><p class="t2">Track daily collection in your ward.</p></span><span class="chev">${I.chev}</span></button>`;
 }
@@ -281,50 +302,38 @@ function updCap() {
 
 // ---------- Report flow: Analyzing Photo, review, submitted ----------
 function startReport(n, photo, replaces) {
-  const s = SPOTS[n - 1]; const old = replaces && byId(replaces);
+  const s = spot(n); const old = replaces && byId(replaces);
   D = { n, photo, cat: s.ai, ai: s.ai, conf: s.conf, size: s.size, edited: false, landmark: '', replaces, step: 0, log: [], sizeHelp: false };
   if (old) { D.size = old.size; }
-  sfx.shutter(); go({ v: 'analyze' }); runAnalyze();
+  D.loading = true; sfx.shutter(); go({ v: 'review' }); runAnalyze();
 }
 async function runAnalyze() {
-  const t = token, d = D, s = SPOTS[d.n - 1];
-  const lat = (12.9716 + s.pos[1] * 0.0003).toFixed(5), lng = (77.5946 + s.pos[0] * 0.0003).toFixed(5);
-  const L = [
-    [0, `<span class="m">POST</span> /v1/uploads/photo <span class="d">→</span> 200 · 318 KB`],
-    [1, `<span class="m">POST</span> /v1/ai/classify <span class="d">→</span> ${d.ai} · ${(d.conf / 100).toFixed(2)}`],
-    [2, `<span class="m">GET</span> /v1/geo/reverse?lat=${lat}&amp;lng=${lng} <span class="d">→</span> "${esc(s.street)}"`],
-    [3, `<span class="m">POST</span> /v1/ai/describe <span class="d">→</span> size: ${d.size}`],
-  ];
-  for (const [step, line] of L) { await wait(step ? 750 : 500); if (t !== token || D !== d || view().v !== 'analyze') return; d.step = step + 1; d.log.push(line); render(); }
-  await wait(600); if (t !== token || D !== d || view().v !== 'analyze') return;
-  swap({ v: 'review' });
+  const t = token, d = D;
+  for (let step = 1; step <= 4; step++) { await wait(step === 1 ? 900 : 1300); if (t !== token || D !== d || view().v !== 'review') return; d.step = step; render(); }
+  await wait(500); if (t !== token || D !== d || view().v !== 'review') return;
+  d.loading = false; render(); sfx.ding();
 }
-function vAnalyze() {
-  const steps = ['Uploading photo', 'Reading photo', 'Finding Location', 'Preparing suggestions'];
-  return `${hdr('Analyzing Photo', false)}<div class="ph"><img src="${D.photo}" alt=""><div class="scan"></div></div>
-  <ul class="steps">${steps.map((l, i) => `<li class="${D.step > i ? 'on' : ''}"><i>${D.step > i ? '✓' : i + 1}</i>${l}</li>`).join('')}</ul>
-  <div class="api" aria-label="What the app is doing">${D.log.join('\n') || '<span class="d">connecting…</span>'}</div>`;
-}
+const locCard = (s, ready) => `<div class="card loc"><div class="rowc"><span class="tile soft">${I.pin}</span><span style="flex:1;min-width:0"><p class="t1">${ready ? 'GPS location' : 'Getting location'}</p><p class="t2">${ready ? `${esc(s.street)}, Bengaluru` : 'GPS is warming up in the background.'}</p></span>${ready ? '<button class="tag" data-a="realOnly">Adjust</button>' : '<span class="mini-spin"></span>'}</div>
+  <p class="auto">${I.spark}<span>GEODHA auto-detects your location when you take a photo. You can adjust the pin if it is off.</span></p></div>`;
 function vReview() {
-  const s = SPOTS[D.n - 1], c = cat(D.cat), low = D.conf < 70 && !D.edited;
-  const desc = D.cat === s.ai ? s.desc : D.cat === s.cat ? s.desc : GENERIC[D.cat];
-  return `${hdr('Review Details')}
-  <div class="ph"><img src="${D.photo}" alt=""></div>
-  <div class="card"><p class="lbl"><span>AI suggestion</span><span class="tag ${low ? 'o' : 'g'}">${D.edited ? `Edited · AI said ${cat(D.ai).label}` : `${D.conf}% sure`}</span></p>
-    ${low ? '<p class="t2" style="color:#663C00;font-weight:700;margin:-2px 0 8px">Needs your verification</p>' : ''}
+  const s = spot(D.n), c = cat(D.cat), low = D.conf < 70 && !D.edited, busy = D.loading;
+  const desc = D.cat === s.ai || D.cat === s.cat ? s.desc : GENERIC[D.cat];
+  const steps = ['Uploading photo', 'Reading photo', 'Finding location', 'Preparing suggestions'];
+  const think = `<div class="card think"><div class="th"><img src="${D.photo}" alt=""><div class="sweep"></div></div><div style="flex:1;min-width:0">
+    <p class="t1">Reading photo <span class="live"><i></i>AI</span></p><p class="t2">${steps[Math.min(D.step, 3)]}…</p><div class="meter"><i></i></div></div></div>
+    <ul class="steps">${steps.map((l, i) => `<li class="${D.step > i ? 'on' : ''}"><i>${D.step > i ? '✓' : i + 1}</i>${l}</li>`).join('')}</ul>`;
+  const fields = `<div class="card"><div class="rowc" style="margin-bottom:10px"><span class="tile soft sm">${I.spark}</span><span style="flex:1;min-width:0"><p class="t1">${D.edited ? 'Selected details' : 'AI suggestion'}</p>
+      <p class="t2" ${low ? 'style="color:#663C00;font-weight:700"' : ''}>${D.edited ? `Edited · AI said ${cat(D.ai).label}` : low ? 'Needs your verification. Tap to correct' : 'Tap to correct'}</p></span>${D.edited ? '' : `<span class="tag ${low ? 'o' : 'g'}">${D.conf}% sure</span>`}</div>
     <div class="chips">${CATS.map((x) => `<button class="chip ${x.id === D.cat ? 'sel' : ''}" data-a="cat" data-v="${x.id}"><span class="dot" style="background:${x.color}"></span>${x.label}</button>`).join('')}</div>
-    <p class="hint">Tap to correct</p></div>
-  <div class="card"><p class="lbl"><span>Size</span><button class="tag" data-a="sizeHelp">Explain size estimates</button></p>
-    <p class="t2" style="margin:-2px 0 8px">What is the size of the problem?</p>
-    <div class="chips">${SIZES.map(([id, l]) => `<button class="chip ${id === D.size ? 'sel' : ''}" data-a="size" data-v="${id}">${l}</button>`).join('')}</div>
+    <div class="sz"><span class="t1">Size <button class="qm" data-a="sizeHelp" aria-label="Explain size estimates">?</button></span><div class="sseg">${SIZES.map(([id, l]) => `<button class="${id === D.size ? 'sel' : ''}" data-a="size" data-v="${id}">${l}</button>`).join('')}</div></div>
     ${D.sizeHelp ? '<div class="more"><p><b>Small:</b> fits in one bag.</p><p><b>Medium:</b> a handcart load.</p><p><b>Large:</b> needs a truck.</p></div>' : ''}</div>
-  <div class="card"><p class="lbl"><span>Description</span></p><div class="desc">${esc(desc)}</div><p class="hint">Written by AI. Edit if needed.</p></div>
-  <div class="card"><p class="lbl"><span>Landmark (optional)</span></p><input class="inp" id="lm" maxlength="60" placeholder="Nearby shop, junction, gate..." value="${esc(D.landmark)}"></div>
-  <div class="card rowc"><span class="tile" style="background:#2863A7">${I.pin}</span><span><p class="t1">Pinned location</p><p class="t2">${esc(s.street)}, Bengaluru</p></span></div>
-  <button class="btn" data-a="submitReport">Submit Report</button><button class="btn w" data-a="cancel">Cancel</button>`;
+  <div class="fld"><span class="fl">Description</span><div class="desc">${esc(desc)}</div><p class="hint">${I.spark} Written by AI, edit if needed</p></div>
+  <div class="fld"><span class="fl">Landmark (optional)</span><input class="inp" id="lm" maxlength="60" placeholder="Nearby shop, junction, gate..." value="${esc(D.landmark)}"></div>`;
+  return `${hdr('Review Details', false)}${locCard(s, !busy || D.step >= 3)}${busy ? think : fields}
+  <div class="navb"><button class="btn w" data-a="cancel">✕ Cancel</button><button class="btn" data-a="submitReport" ${busy ? 'disabled' : ''}>${busy ? '<span class="mini-spin w"></span> Analyzing Photo' : `${I.check} Submit Report`}</button></div>`;
 }
 async function submitReport() {
-  const s = SPOTS[D.n - 1], d = D; const lm = $('lm'); if (lm) d.landmark = lm.value.trim();
+  const s = spot(D.n), d = D; const lm = $('lm'); if (lm) d.landmark = lm.value.trim();
   const old = d.replaces && byId(d.replaces);
   G.seq++;
   const r = {
@@ -336,7 +345,7 @@ async function submitReport() {
   if (old) { old.status = 'replaced'; old.run = -1; }
   G.reports.push(r); D = null;
   const first = G.reports.filter((x) => x.n === r.n).length === 1;
-  if (first) addPts(10, 'Report submitted');
+  if (isCard(r.n)) complete('card'); else if (first) addPts(10, 'Report submitted');
   if (d.edited && r.cat === s.cat && s.ai !== s.cat) complete('ai');
   if (old && old.status === 'replaced' && old.gba && old.gba.rejected) complete('again');
   if (count(() => true) === 5) complete('report');
@@ -345,11 +354,12 @@ async function submitReport() {
 }
 const vPosting = () => `${hdr('Submit Report', false)}<div class="spin"></div><p class="center t1">Submitting…</p><div class="api"><span class="m">POST</span> /v1/reports <span class="d">→</span> 201 Created</div>`;
 function vSubmitted(v) {
-  const r = byId(v.id), c = cat(r.cat), s = SPOTS[r.n - 1];
-  return `${hdr('Report submitted', false)}
+  const r = byId(v.id), c = cat(r.cat), s = spot(r.n);
+  return `<div class="hdr"><h2>Report submitted</h2><button class="bk" data-a="cancel" aria-label="Close">✕</button></div>
   <div class="ok"><span class="c">${I.check}</span><span>Report submitted. Thanks for your contribution and support!</span></div>
   <div class="card"><div class="kv"><span>Category</span><span><span class="dot" style="background:${c.color}"></span> ${c.label}</span></div><div class="kv"><span>Size</span><span>${esc(SIZES.find((x) => x[0] === r.size)[1])}</span></div>
-  <div class="kv"><span>AI Summary</span><span>${esc(r.desc)}</span></div><div class="kv"><span>Location</span><span>${esc(s.street)}${r.landmark ? ', near ' + esc(r.landmark) : ''}</span></div></div>
+  <div class="kv"><span>AI Summary</span><span>${esc(r.desc)}</span></div><div class="kv"><span>Location</span><span>${esc(s.street)}${r.landmark ? ', near ' + esc(r.landmark) : ''}</span></div>
+  <div class="links"><button class="tag" data-a="realOnly">${I.map} Map</button><button class="tag" data-a="photoR" data-v="${r.id}">${I.cards} Photo</button></div></div>
   <p class="lbl">What you can do next</p>
   ${actionCard('#2563eb', I.gov, 'Submit an Official Complaint', 'File a formal complaint with GBA and track it.', 'Submit to Sahaaya', 'sahaaya', r.id)}
   ${rightsCard()}
@@ -401,8 +411,8 @@ async function file(r) {
   const v = view(); if (v.v === 'filing' && v.id === r.id) { v.line = `<span class="d">→</span> 201 · complaint #${id}`; render(); }
   await wait(700); if (t !== token) return;
   const v2 = view(); if (v2.v === 'filing' && v2.id === r.id) { v2.done = true; render(true); }
-  sfx.whoosh(); W.flyReport(r.n);
-  if (attempt === 1 && G.reports.filter((x) => x.n === r.n && x.gba).length === 1) addPts(10, 'Complaint filed');
+  sfx.whoosh(); if (!isCard(r.n)) W.flyReport(r.n);
+  if (!isCard(r.n) && attempt === 1 && G.reports.filter((x) => x.n === r.n && x.gba).length === 1) addPts(10, 'Complaint filed');
   if (count((x) => x.gba) === 5) complete('file');
   schedule(r, plan(r)); refresh();
 }
@@ -414,11 +424,11 @@ function plan(r) {
 }
 function schedule(r, kind) {
   const k = r.run = (r.run > 0 ? r.run : 0) + 1; const ok = () => r.run === k && G.reports.includes(r);
-  const s = SPOTS[r.n - 1], c = cat(r.cat), open = () => home('account', { v: 'detail', id: r.id });
+  const s = spot(r.n), c = cat(r.cat), open = () => home('account', { v: 'detail', id: r.id });
   if (kind === 'clean' || kind === 'esc') {
     later(() => { if (!ok() || r.status !== 'filed') return; r.status = 'progress'; notify({ from: 'GBA', title: 'Complaint in progress', body: `#${r.gba.id} ${c.label} at ${s.name}: the ward team is on it.`, open }); refresh(); }, kind === 'esc' ? 3500 : 5500);
     later(async () => {
-      if (!ok()) return; if (W.isDirty(r.n)) { sfx.truck(); await W.truckClean(r.n); }
+      if (!ok()) return; if (isCard(r.n)) r.cleaned = true; else if (W.isDirty(r.n)) { sfx.truck(); await W.truckClean(r.n); }
       if (!ok() || (r.status !== 'filed' && r.status !== 'progress')) return;
       r.status = 'closed'; r.gba.remarks = REMARKS[r.cat] || 'Work completed.'; r.closedDay = day();
       notify({ from: 'GBA', title: 'Complaint closed', body: `#${r.gba.id} at ${s.name}. Is it really clean? Take a cleanup photo to confirm.`, open }); refresh();
@@ -443,7 +453,7 @@ function schedule(r, kind) {
 // ---------- Report detail ----------
 function vDetail(v) {
   const r = byId(v.id); if (!r) return hdr('Report');
-  const s = SPOTS[r.n - 1], c = cat(r.cat), age = ageOf(r);
+  const s = spot(r.n), c = cat(r.cat), age = ageOf(r);
   const ask = ['filed', 'progress', 'closed'].includes(r.status) && age >= 2;
   return `${hdr(`${c.label} Report`)}
   ${r.status === 'resolved' ? `<div class="cmp"><div><img src="${r.photo}" alt=""><span>Before</span></div><div><img src="${r.after}" alt=""><span>After</span></div></div>` : `<div class="ph"><img src="${r.photo}" alt=""></div>`}
@@ -471,21 +481,21 @@ function sahaayaBlock(r) {
 }
 const followAsk = (r, age) => `<div class="ask"><p class="q">${age} days old. Is this issue still there?</p><div class="row2"><button class="btn y sm" data-a="still" data-v="${r.id}">Yes, still there</button><button class="btn w sm" data-a="gone" data-v="${r.id}">No, resolved</button></div></div>`;
 function still(r) {
-  if (!W.isDirty(r.n)) { sfx.buzz(); return toast('Walk over and look: the garbage is gone now'); }
+  if (!dirty(r)) { sfx.buzz(); return toast(isCard(r.n) ? 'GBA has cleaned it. Take a cleanup photo instead.' : 'Walk over and look: the garbage is gone now'); }
   complete('follow');
   if (r.status === 'closed') { if (r.fake) complete('fake'); toast('Thanks. Sending it back to GBA.'); return file(r); }
   if (r.n === 3 && !r.esc) { r.noResp = true; toast('Noted. You can escalate it now.'); return render(); }
   toast('Noted. GBA is still working on it.');
 }
 function gone(r) {
-  if (W.isDirty(r.n)) { sfx.buzz(); return toast('Walk over and look first: the garbage is still there'); }
+  if (dirty(r)) { sfx.buzz(); return toast(isCard(r.n) ? 'GBA has not cleaned it yet. Wait for its update.' : 'Walk over and look first: the garbage is still there'); }
   complete('follow'); go({ v: 'clean', id: r.id });
 }
 
 // ---------- Escalation call to 1533 ----------
 const CALL = (r) => [
   'GBA helpline 1533. How can I help you?',
-  `You: Complaint #${r.gba.id} about ${cat(r.cat).label.toLowerCase()} at ${SPOTS[r.n - 1].name} has had no reply for 3 days.`,
+  `You: Complaint #${r.gba.id} about ${cat(r.cat).label.toLowerCase()} at ${spot(r.n).name} has had no reply for 3 days.`,
   'Noted. I have escalated it to your ward marshal and the zonal officer.',
   'You will get an update from the ward team soon.',
 ];
@@ -528,10 +538,10 @@ function vCleanFail(v) {
 }
 async function verifyClean() {
   const v = view(), r = byId(v.id), t = token; const nt = $('note'); r.note = nt ? nt.value.trim() : '';
-  swap({ v: 'verifying', id: r.id }); await wait(2200); if (t !== token || view().v !== 'verifying') return;
-  if (W.isDirty(r.n)) { sfx.buzz(); return swap({ v: 'cleanFail', id: r.id, photo: v.photo }); }
+  swap({ v: 'verifying', id: r.id }); await wait(3200); if (t !== token || view().v !== 'verifying') return;
+  if (dirty(r)) { sfx.buzz(); return swap({ v: 'cleanFail', id: r.id, photo: v.photo }); }
   r.status = 'resolved'; r.after = v.photo; r.who = v.who; r.run = -1;
-  addPts(15, 'Cleanup verified'); W.bloom(r.n); confetti(30); sfx.win();
+  if (isCard(r.n)) { confetti(20); sfx.win(); toast('Cleanup verified'); } else { addPts(15, 'Cleanup verified'); W.bloom(r.n); confetti(30); sfx.win(); }
   swap({ v: 'detail', id: r.id }); refresh();
   if (count((x) => x.status === 'resolved') === 5) { complete('verify'); W.finale(); }
 }
@@ -540,7 +550,7 @@ async function verifyClean() {
 function shareSheet(kind, id) {
   const r = id && byId(id);
   const prev = kind === 'doc' ? `<div class="preview"><span class="tile" style="background:#16864F">${I.doc}</span><span><b>Ward cleanliness report</b><br><span class="t2">5 spots · ${count((x) => x.status === 'resolved')} cleaned</span></span></div>`
-    : `<div class="preview"><img src="${r.photo}" alt=""><span><b>${cat(r.cat).label} at ${esc(SPOTS[r.n - 1].street)}</b><br><span class="t2">Reported on GEODHA · ${r.gba ? 'GBA #' + r.gba.id : 'not filed yet'}</span></span></div>`;
+    : `<div class="preview"><img src="${r.photo}" alt=""><span><b>${cat(r.cat).label} at ${esc(spot(r.n).street)}</b><br><span class="t2">Reported on GEODHA · ${r.gba ? 'GBA #' + r.gba.id : 'not filed yet'}</span></span></div>`;
   SHEET = `<div class="grab"></div><p class="t1">Share</p>${prev}<div class="shares">
     ${[['WhatsApp', '#25D366', 'W'], ['Instagram', 'linear-gradient(45deg,#f58529,#dd2a7b,#8134af)', 'IG'], ['Email', '#2863A7', '@'], ['Copy link', '#18231C', '⧉']].map(([l, bg, g]) => `<button data-a="doShare" data-v="${kind}|${id || ''}|${l}"><i style="background:${bg}">${g}</i>${l}</button>`).join('')}</div>
     <button class="btn w sm" data-a="sheetX">Cancel</button>`;
@@ -599,7 +609,7 @@ function vAccount() {
 function repCard(r) {
   const c = cat(r.cat), age = ageOf(r), ask = ['filed', 'progress', 'closed'].includes(r.status) && age >= 2;
   return `<div class="card rep" style="${r.status === 'replaced' ? 'opacity:.6' : ''}"><button class="top" data-a="open" data-v="${r.id}" style="border:0;background:none;padding:0;text-align:left;width:100%">
-    <img src="${r.photo}" alt=""><span style="flex:1"><p class="t1">${c.label} Report</p><p class="t2">${esc(SPOTS[r.n - 1].street)} · Day ${r.day}</p><span class="st">${statusTag(r)}${r.gba ? `<span class="tag">#${r.gba.id}</span>` : ''}</span></span></button>
+    <img src="${r.photo}" alt=""><span style="flex:1"><p class="t1">${c.label} Report</p><p class="t2">${esc(spot(r.n).street)} · Day ${r.day}</p><span class="st">${statusTag(r)}${r.gba ? `<span class="tag">#${r.gba.id}</span>` : ''}</span></span></button>
     ${ask ? followAsk(r, age) : ''}${r.status === 'new' ? `<button class="btn b sm" data-a="sahaaya" data-v="${r.id}">Submit to GBA</button>` : ''}</div>`;
 }
 const vDocBuild = () => `${hdr('Ward report', false)}<div class="spin"></div><p class="center t1">Building your report…</p><div class="api"><span class="m">POST</span> /v1/reports/ward-summary <span class="d">→</span> 200 · 1 page</div>`;
@@ -613,13 +623,14 @@ function vDoc() {
 
 // ---------- Views table ----------
 const TABV = { report: vCapture, map: vMap, blog: vBlog, account: vAccount };
-const VIEWS = { analyze: vAnalyze, review: vReview, posting: vPosting, submitted: vSubmitted, connect: vConnect, filing: vFiling, detail: vDetail, call: vCall, clean: vClean, cleanForm: vCleanForm, verifying: vVerifying, cleanFail: vCleanFail, docBuild: vDocBuild, doc: vDoc };
+const VIEWS = { review: vReview, posting: vPosting, submitted: vSubmitted, connect: vConnect, filing: vFiling, detail: vDetail, call: vCall, clean: vClean, cleanForm: vCleanForm, verifying: vVerifying, cleanFail: vCleanFail, docBuild: vDocBuild, doc: vDoc };
 
 // ---------- Actions inside the phone ----------
 const ACT = {
   tab: (t) => tab(t), back: () => back(), cancel: () => { D = null; tab('report'); }, closeAll: () => { tab('report'); closePhone(); },
   sheetX: () => { SHEET = null; render(); }, sheetBg: (v, b, e) => { if (e.target === b) { SHEET = null; render(); } },
   realOnly: () => toast('That part is in the real GEODHA app'),
+  photoR: (id) => { const r = byId(id); SHEET = `<div class="grab"></div><p class="t1">Uploaded photo</p><div class="ph" style="margin-top:10px"><img src="${r.photo}" alt=""></div><button class="btn w sm" data-a="sheetX">Close</button>`; render(); },
   shoot: () => {
     const n = NEAR; if (!n) { sfx.buzz(); return toast(isWide() ? 'Walk up to a yellow marker first' : 'Put your phone away and walk to a yellow marker'); }
     const r = active(n);
@@ -629,7 +640,7 @@ const ACT = {
   card: () => { const c = $('cam'); c.value = ''; c.click(); },
   cat: (id) => { D.cat = id; D.edited = id !== D.ai; render(); },
   size: (id) => { D.size = id; render(); }, sizeHelp: () => { D.sizeHelp = !D.sizeHelp; render(); },
-  submitReport: () => submitReport(),
+  submitReport: () => { if (D && !D.loading) submitReport(); },
   sahaaya: (id) => sahaaya(id), myReports: () => tab('account'),
   rights: () => { rightsOpen = true; render(); complete('rights'); },
   seg: () => toast('Wet, dry, sanitary and special care waste: four separate streams'),
@@ -650,10 +661,10 @@ const ACT = {
   },
   open: (id) => { const r = byId(id); if (!r) return; if (view().v === 'tab' && TAB === 'account') go({ v: 'detail', id }); else home('account', { v: 'detail', id }); },
   still: (id) => still(byId(id)), gone: (id) => gone(byId(id)),
-  resubmit: (id) => { const r = byId(id); if (W.isDirty(r.n)) { if (r.fake) complete('fake'); complete('follow'); file(r); } else { sfx.buzz(); toast('It looks clean now. Take a cleanup photo instead.'); } },
+  resubmit: (id) => { const r = byId(id); if (dirty(r)) { if (r.fake) complete('fake'); complete('follow'); file(r); } else { sfx.buzz(); toast('It looks clean now. Take a cleanup photo instead.'); } },
   again: (id) => { const r = byId(id); startReport(r.n, r.photo, r.id); },
   call: (id) => { go({ v: 'call', id, k: 0 }); runCall(id); }, endCall: (id) => endCall(id),
-  cleanup: (id) => go({ v: 'clean', id }),
+  cleanup: (id) => { const r = byId(id); if (isCard(r.n)) { if (dirty(r)) { sfx.buzz(); return toast('GBA has not cleaned it yet. Wait for its update.'); } sfx.shutter(); return go({ v: 'cleanForm', id, photo: placeholder(r.n), who: null }); } go({ v: 'clean', id }); },
   shootClean: (id) => {
     const r = byId(id); if (NEAR !== r.n) { sfx.buzz(); return toast('Move closer to the spot first'); }
     sfx.shutter(); go({ v: 'cleanForm', id, photo: snapPhoto(r.n), who: null });
@@ -717,11 +728,10 @@ function match(img) {
 }
 let pickPhoto = null;
 function fromCard(cardN, photo) {
-  const n = CARD_SPOT[cardN], r = active(n);
-  if (r && r.status === 'resolved') { toast(`Spot ${n} is already verified clean. Try another card.`); return; }
-  if (r && r.status !== 'rejected') { toast(`You already reported spot ${n}. Here it is.`); return home('account', { v: 'detail', id: r.id }); }
-  W.teleport(n); NEAR = n; updPrompt();
+  const n = 10 + cardN, r = active(n);
   if (!phoneOpen) openPhone();
+  if (r && r.status === 'resolved') { toast(`Photo card ${cardN} is already verified clean. Try another card.`); return; }
+  if (r && r.status !== 'rejected') { toast(`You already reported photo card ${cardN}. Here it is.`); return home('account', { v: 'detail', id: r.id }); }
   startReport(n, photo, r ? r.id : null);
 }
 $('cam').addEventListener('change', (e) => {
@@ -816,6 +826,9 @@ setInterval(tickDay, 1000);
 setInterval(() => { if (phoneOpen) { const sb = document.querySelector('.sb span'); if (sb) sb.textContent = clock(); } }, 20000);
 $('phoneBtn').addEventListener('click', () => { lastTap = performance.now(); sfx.unlock(); if (!G.started) return; phoneOpen ? closePhone() : openPhone(); });
 $('closePh').addEventListener('click', () => { lastTap = performance.now(); closePhone(); });
+const menuSet = (on) => { $('menu').hidden = !on; $('menuBtn').setAttribute('aria-expanded', on); };
+$('menuBtn').addEventListener('click', (e) => { e.stopPropagation(); lastTap = performance.now(); menuSet($('menu').hidden); });
+document.addEventListener('pointerdown', (e) => { if (!$('menu').hidden && !e.target.closest('.hl')) menuSet(false); });
 $('tasksBtn').addEventListener('click', () => { lastTap = performance.now(); sfx.unlock(); if (G.started && !G.finished) tasksPanel(); });
 function soundIcon() { $('snd').innerHTML = G.sound ? I.on : I.off; $('snd').setAttribute('aria-label', G.sound ? 'Turn sound off' : 'Turn sound on'); }
 $('snd').addEventListener('click', () => { G.sound = !G.sound; soundIcon(); if (G.sound) sfx.tap(); });

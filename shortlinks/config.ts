@@ -16,8 +16,9 @@ export interface ShortLink {
 }
 
 export const SHORT_LINKS = {
-  /** The banner QR code: trace.geodha.org/start */
-  start: { to: 'https://www.geodha.org', count: true },
+  /** The banner QR code: trace.geodha.org/start. Points to the booth demo for SolveCon (Dec 2026);
+   *  set it back to 'https://www.geodha.org' afterwards if wanted. */
+  start: { to: 'https://trace.geodha.org/demo/', count: true },
 } satisfies Record<string, ShortLink>;
 
 export type ShortLinkName = keyof typeof SHORT_LINKS;

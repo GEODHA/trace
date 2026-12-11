@@ -5,6 +5,9 @@ spots and a virtual phone running a copy of the GEODHA app's screens. Visitors w
 the phone, report each spot, file it on GBA Sahaaya and follow it until the spot is really clean.
 It teaches the real app's flow in a few minutes.
 
+`trace.geodha.org/start` (the SolveCon banner QR code) also points here for now; see
+`shortlinks/config.ts` to point it back to geodha.org after the event.
+
 It is a static page, not an Expo route, so it loads fast on booth phones and does not touch the
 app bundle:
 
@@ -27,8 +30,10 @@ no network calls after the page loads. Run `python3 -m http.server` in `public/d
   tab, where a Next step card says what to do and has a button for it. On a computer the phone sits on the right and the street stays
   playable.
 - **Report:** the phone's Report tab shows a live camera view of the street. Near a spot, a tap
-  takes the photo, then Analyzing Photo, the AI suggestion (spot 4 is deliberately wrong at 64%),
-  size, description and Submit Report, as in the app.
+  takes the photo and opens Review Details as in the app: the GPS location card ("GEODHA
+  auto-detects your location when you take a photo"), a few seconds of AI reading the photo, then
+  the AI suggestion card (spot 4 is deliberately wrong at 64%), size, description, landmark and
+  Cancel / Submit Report.
 - **File on Sahaaya:** Submit to Sahaaya files the complaint straight away (the real app's GBA
   account link and OTP are skipped to keep it quick) and shows its ID.
 - **Follow up:** GBA updates arrive as notifications on a fast clock (a game day is 8 seconds).
@@ -49,7 +54,7 @@ are placeholders that say they are in the real app.
 
 - **Nothing leaves the phone.** It never submits to a government system, never writes to Firebase
   (Firestore, Storage, Auth or Cloud Functions), and never calls Trace's own `/api/*` functions.
-  The "API" lines shown while it works, complaint IDs, OTPs and GBA replies are made up in `game.js`.
+  Complaint IDs and GBA replies are made up in `game.js`.
 - **Separate from the real forms.** It does not import anything from `src/` or `firebase/`, so it
   cannot reach a real write path by accident. State lives in memory only; a reload starts fresh.
 
@@ -70,5 +75,11 @@ Card 1 open burning (spot 5), card 2 dumping (spot 2), card 3 construction debri
 card 4 plant waste (spot 4), cards 5 and 6 more dumping and cards 7 and 8 animals at garbage
 (all spot 2). Spot 1 (litter) has no card. "Use a printed photo card" on the Report tab opens the
 camera; the photo is compared on the phone with the eight card images (colour and layout, at a few
-crops and rotations). A match moves the player to that spot and starts the report. If it is not
-sure, the visitor taps the matching card.
+crops and rotations). If it is not sure, the visitor taps the matching card.
+
+A card makes its own report ("Photo card N, near the SolveCon booth"), separate from the five street
+spots: it does not move the player, change a street spot or count toward the five. It goes through
+the same flow (file, GBA closes it, cleanup photo) and completes the bonus task "Report a printed
+photo card".
+
+The top bar has a menu with geodha.org, @geodha_org on Instagram and the store links.
