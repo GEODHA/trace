@@ -61,9 +61,10 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 @keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
 
 /* ---------- Overlays: intro, tasks, scorecard ---------- */
-.ov{position:fixed;inset:0;z-index:50;background:rgba(13,22,15,.45);display:flex;align-items:flex-end;justify-content:center;padding:10px}
+.ov{position:fixed;inset:0;z-index:57;background:rgba(13,22,15,.45);display:flex;align-items:flex-end;justify-content:center;padding:10px}
 .ov .box{width:min(100%,460px);max-height:calc(100% - 10px);overflow-y:auto;background:var(--bg);border:2px solid var(--ink);border-radius:26px;box-shadow:5px 5px 0 var(--ink);padding:18px 16px calc(16px + env(safe-area-inset-bottom));animation:up .3s ease-out}
 @media (min-height:700px){.ov{align-items:center}}
+.ovx{position:sticky;top:0;float:right;margin:-4px -2px 4px 10px;z-index:3;width:44px;height:44px;border-radius:50%;border:0;background:#fff;color:var(--ink);display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.3);cursor:pointer;padding:0;transition:transform .12s}.ovx svg{width:20px;height:20px}.ovx:active{transform:scale(.92)}
 @keyframes up{from{transform:translateY(30px);opacity:.3}}
 .ov h1{font-size:26px;line-height:1.12;letter-spacing:-.6px;margin:0 0 6px}
 .ov p{margin:0 0 10px}
@@ -80,7 +81,8 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .tl li .ck{width:26px;height:26px;flex:none;border-radius:50%;border:2px solid var(--ink);display:grid;place-items:center;font-weight:800;font-size:13px;background:var(--alt)}
 .tl li.done .ck{background:var(--g);color:#fff}
 .tl li b{display:block;font-size:14px}.tl li small{color:var(--mute);font-weight:600;font-size:12.5px}
-.tl li .pt{margin-left:auto;font-weight:800;font-size:13px;white-space:nowrap;color:var(--g7)}
+.tl li>span:nth-child(2){flex:1;min-width:0}
+.tl li .pt{flex:none;margin-left:auto;font-weight:800;font-size:13px;white-space:nowrap;color:var(--g7)}
 .tl li.miss .pt{color:var(--mute)}
 .sec{font-size:12px;font-weight:800;color:var(--mute);letter-spacing:.3px;text-transform:uppercase;margin:10px 0 6px}
 .big{font-size:52px;font-weight:800;letter-spacing:-1.5px;line-height:1}

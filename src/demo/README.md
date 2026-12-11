@@ -53,7 +53,7 @@ no network calls after the page loads. Run `python3 -m http.server` in `public/d
 - **Landmark (bonus):** typing a landmark on Review Details gives +15.
 - **Document and share:** once all five are reported, the Account tab builds a ward
   documentation report that can be shared (a pretend share sheet).
-- **Score:** 5 main and 10 bonus tasks. The scorecard links to Google Play, the App Store and
+- **Score:** 5 main and 10 bonus tasks. The tasks list and the scorecard each have a round ✕ at the top right that goes back to the street (from the scorecard, play carries on). The scorecard links to Google Play, the App Store and
   @geodha_org on Instagram.
 
 The Map tab shows every spot's status and can walk the player there.

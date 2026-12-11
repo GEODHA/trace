@@ -825,7 +825,8 @@ W.onFrame = (near) => {
 };
 
 // ---------- Overlays: intro, tasks, finish ----------
-function overlay(html) { ovOpen = true; W.stop(); $('ovIn').innerHTML = html; $('ov').hidden = false; updPrompt(); }
+const OVX = `<button class="ovx" data-o="dismiss" aria-label="Close and go back to the street"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
+function overlay(html, x) { ovOpen = true; W.stop(); $('ovIn').innerHTML = (x ? OVX : '') + html; $('ovIn').scrollTop = 0; $('ov').hidden = false; updPrompt(); }
 function closeOv() { ovOpen = false; $('ov').hidden = true; updPrompt(); }
 function intro() {
   overlay(`<p class="kick">GEODHA · SolveCon</p><h1>Clean Street Challenge</h1>
@@ -844,12 +845,12 @@ function tasksPanel() {
   overlay(`<p class="kick">Day ${day()} · ${G.pts} points</p><h1>Your tasks</h1>
   <p class="sec">Main tasks</p><ul class="tl">${TASKS.filter((t) => t.main).map(row).join('')}</ul>
   <p class="sec">Bonus tasks</p><ul class="tl">${TASKS.filter((t) => !t.main).map(row).join('')}</ul>
-  <button class="gbtn" data-o="close">Back to the street</button>${G.reports.length ? '<button class="gbtn w" data-o="finish">Finish and see my score</button>' : ''}`);
+  <button class="gbtn" data-o="close">Back to the street</button>${G.reports.length ? '<button class="gbtn w" data-o="finish">Finish and see my score</button>' : ''}`, true);
 }
 function allDone() {
   if (G.finished) return; confetti(60); sfx.win();
   overlay(`<p class="kick">Every main task done</p><h1>Your street is clean!</h1><p>You reported, filed, followed up and shared. That is exactly how GEODHA users get spots fixed in Bengaluru.</p>
-  <button class="gbtn" data-o="finish">See my score</button><button class="gbtn w" data-o="close">Keep playing for bonus tasks</button>`);
+  <button class="gbtn" data-o="finish">See my score</button><button class="gbtn w" data-o="close">Keep playing for bonus tasks</button>`, true);
 }
 function scorecard() {
   G.finished = true; closePhone();
@@ -863,7 +864,7 @@ function scorecard() {
   <p class="sec">Now do it for real</p><p style="margin:0 0 4px">Get the GEODHA app and report the garbage spots on your own street.</p>
   <div class="stores"><a class="gbtn k" href="${STORE_PLAY}" target="_blank" rel="noopener"><small>Get it on</small>Google Play</a><a class="gbtn k" href="${STORE_IOS}" target="_blank" rel="noopener"><small>Download on the</small>App Store</a></div>
   <a class="gbtn ig" href="${INSTA}" target="_blank" rel="noopener">Follow @geodha_org on Instagram</a>
-  <button class="gbtn w" data-o="again">Play again</button>`);
+  <button class="gbtn w" data-o="again">Play again</button>`, true);
   confetti(50); sfx.win();
 }
 $('ov').addEventListener('click', (e) => {
@@ -871,6 +872,7 @@ $('ov').addEventListener('click', (e) => {
   const o = b.dataset.o;
   if (o === 'start') { closeOv(); G.started = true; G.startAt = performance.now(); seedNeighbour(); $('day').hidden = false; tickDay(); }
   if (o === 'close') closeOv();
+  if (o === 'dismiss') { G.finished = false; closeOv(); }
   if (o === 'finish') scorecard();
   if (o === 'again') reset();
 });
@@ -919,7 +921,7 @@ window.addEventListener('keydown', (e) => {
   if (e.target.closest && e.target.closest('input,textarea')) return;
   lastTap = performance.now();
   if (e.key === 'p' || e.key === 'P') { if (G.started && !ovOpen) phoneOpen ? closePhone() : openPhone(); }
-  if (e.key === 'Escape') { if (ovOpen && G.started && !G.finished) closeOv(); else if (phoneOpen) closePhone(); }
+  if (e.key === 'Escape') { if (ovOpen && G.started) { G.finished = false; closeOv(); } else if (phoneOpen) closePhone(); }
 });
 (function joystick() {
   const j = $('joy'), k = j.querySelector('.k'); let id = null, cx = 0, cy = 0;
