@@ -41,12 +41,13 @@ no network calls after the page loads. Run `python3 -m http.server` in `public/d
   - Spot 5 (burning on an empty plot): GBA closes it with "This is a private property. We will
     clean it, but this is the responsibility of the property owner." The cleanup photo still
     confirms it.
-  - Spot 2: GBA closes it but nobody cleaned it. A cleanup photo fails; "Yes, still there" or
-    Resubmit sends it back.
+  - Spot 2: GBA closes it but nobody cleaned it. A failed cleanup photo or "Yes, still there"
+    offers a pretend call to GBA 1533 to escalate (which re-files it and gets it cleared fast), or
+    a plain Resubmit. After any report is submitted, "More you can do" also has a "Closed but not
+    cleaned?" card pointing to 1533.
   - Spot 3: if the AI's wrong category (Dump) is left in, GBA rejects it with "We are clearing
     garbage daily. This is debris pertaining to the engineering department. Please file another
-    complaint." The visitor reports it again under Debris. Once it is filed under Debris (first time or second), it gets no reply
-    for 3 days and the visitor escalates with a pretend call to GBA 1533.
+    complaint." The visitor reports it again under Debris, and that complaint is cleared as usual.
 - **Neighbour's report (bonus):** spot 6, Lane by the houses, was reported by a neighbour and GBA
   has already cleaned it. The visitor walks there and confirms it with a cleanup photo. A
   notification points to it after about 45 seconds, and Next step suggests it once most spots are reported.
