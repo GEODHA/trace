@@ -445,7 +445,7 @@ async function file(r) {
 function plan(r) {
   if (r.n === 3 && r.cat !== 'construction_debris') return 'reject';
   if (r.gba.attempts === 1 && r.n === 2 && !r.replaces) return 'fake';
-  if (r.gba.attempts === 1 && r.n === 3 && !r.replaces) return 'silent';
+  if (r.gba.attempts === 1 && r.n === 3) return 'silent';
   return 'clean';
 }
 function schedule(r, kind) {

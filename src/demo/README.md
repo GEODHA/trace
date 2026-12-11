@@ -45,7 +45,7 @@ no network calls after the page loads. Run `python3 -m http.server` in `public/d
     Resubmit sends it back.
   - Spot 3: if the AI's wrong category (Dump) is left in, GBA rejects it with "We are clearing
     garbage daily. This is debris pertaining to the engineering department. Please file another
-    complaint." The visitor reports it again under Debris. Filed correctly the first time, it gets no reply
+    complaint." The visitor reports it again under Debris. Once it is filed under Debris (first time or second), it gets no reply
     for 3 days and the visitor escalates with a pretend call to GBA 1533.
 - **Neighbour's report (bonus):** spot 6, Lane by the houses, was reported by a neighbour and GBA
   has already cleaned it. The visitor walks there and confirms it with a cleanup photo. A
