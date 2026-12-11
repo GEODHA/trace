@@ -2,8 +2,8 @@
 export const CATS = [
   { id: 'littering', label: 'Litter', color: '#f97316', dept: 'Solid Waste Management: ward sweeping team' },
   { id: 'open_dump', label: 'Dump', color: '#dc2626', dept: 'Solid Waste Management: black spot clearance' },
-  { id: 'construction_debris', label: 'Debris', color: '#7c3aed', dept: 'Construction and demolition waste cell' },
-  { id: 'plant_waste', label: 'Plant', color: '#16a34a', dept: 'Horticulture: garden waste pickup' },
+  { id: 'construction_debris', label: 'Debris', color: '#7c3aed', dept: 'Engineering: construction and demolition waste' },
+  { id: 'plant_waste', label: 'Plant', color: '#16a34a', dept: 'Solid Waste Management: garden waste pickup' },
   { id: 'open_burning', label: 'Burning', color: '#b91c1c', dept: 'Health and environment: burning complaints' },
   { id: 'other', label: 'Other', color: '#6b7280', dept: 'Ward office' },
 ];
@@ -26,8 +26,8 @@ export const SPOTS = [
     desc: 'Mixed household waste dumped against a wall, right under a sign asking people not to throw garbage here.', route: [DEPOT, [9.8, 1.1], [-5.6, 1.1]] },
   { n: 3, card: 3, cat: 'construction_debris', ai: 'open_dump', conf: 64, size: 'medium', name: 'Building site', street: 'Ward Office Road', pos: [3.9, -4.6],
     desc: 'Broken building material and other debris dumped by the road next to a building site.', route: [DEPOT, [9.8, 1.1], [0.9, 1.1], [0.9, -4.2]] },
-  { n: 4, card: 4, cat: 'plant_waste', ai: 'plant_waste', conf: 86, size: 'large', name: 'Park corner', street: 'Park Road', pos: [-7, 6.2],
-    desc: 'Coconut fronds and garden waste piled up with plastic bags at the corner of the park.', route: [DEPOT, [9.8, 2.9], [-6.4, 2.9]] },
+  { n: 4, card: null, mega: true, cat: 'open_dump', ai: 'open_dump', conf: 95, size: 'large', name: 'Mega dump by the park', street: 'Park Road', pos: [-7, 6.2],
+    desc: 'A huge mound of mixed garbage, bags, sacks and old tyres, taller than a person and spreading across the corner of the park.', route: [DEPOT, [9.8, 2.9], [-6.4, 2.9]] },
   { n: 5, card: 1, cat: 'open_burning', ai: 'open_burning', conf: 93, size: 'small', name: 'Empty plot', street: '5th Cross Road', pos: [10.3, 8.6],
     desc: 'Waste is being burned in an empty plot, sending smoke over the road.', route: [DEPOT, [9.8, 2.9], [10.2, 6.4]] },
 ];

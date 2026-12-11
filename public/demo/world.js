@@ -1,6 +1,6 @@
 // The low-poly street: a walkable island with five garbage spots, a ward office and a garbage truck.
 import * as THREE from './three.module.min.js';
-import { ALL as SPOTS, DEPOT } from './data.js';
+import { ALL as SPOTS, DEPOT } from './data.js?v=20261211n';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -142,7 +142,7 @@ export function makeWorld() {
   }
   const spots = SPOTS.map((s) => {
     const g = new THREE.Group(); g.position.set(s.pos[0], 0, s.pos[1]); island.add(g);
-    const decal = new THREE.Mesh(new THREE.CircleGeometry(1.55, 9), new THREE.MeshLambertMaterial({ color: '#7A6A55', flatShading: true })); decal.rotation.x = -Math.PI / 2; decal.position.y = 0.16; g.add(decal);
+    const decal = new THREE.Mesh(new THREE.CircleGeometry(s.mega ? 2.5 : 1.55, s.mega ? 12 : 9), new THREE.MeshLambertMaterial({ color: '#7A6A55', flatShading: true })); decal.rotation.x = -Math.PI / 2; decal.position.y = 0.16; g.add(decal);
     const pile = new THREE.Group(); g.add(pile);
     const pieces = [];
     const add = (geo, color, x, y, z, sc = 1) => { const m = new THREE.Mesh(geo, M(color)); m.position.set(x, 0.16 + y, z); m.rotation.set(rnd(0, 3), rnd(0, 3), rnd(0, 3)); m.scale.setScalar(sc); m.userData.home = m.position.clone(); m.userData.sc = sc; pile.add(m); pieces.push(m); return m; };
@@ -150,6 +150,12 @@ export function makeWorld() {
     if (s.cat === 'littering') {
       for (let i = 0; i < 18; i++) { const a = rnd(0, 6.3), r = rnd(0.2, 1.35); add(i % 3 ? new THREE.BoxGeometry(0.3, 0.06, 0.2) : new THREE.TetrahedronGeometry(0.18), PLASTIC[i % PLASTIC.length], Math.cos(a) * r, 0.04, Math.sin(a) * r * 0.7); }
       add(new THREE.CylinderGeometry(0.09, 0.09, 0.35, 6), '#9CD3F0', 0.5, 0.1, 0.2); add(new THREE.CylinderGeometry(0.09, 0.09, 0.35, 6), '#66CC00', -0.6, 0.1, -0.3);
+    } else if (s.mega) {
+      // A mega dump: a wide mound of mixed garbage, taller than a person, with bags, tyres and sacks.
+      for (let i = 0; i < 34; i++) { const a = rnd(0, 6.3), r = Math.sqrt(Math.random()) * 2.1, h = Math.max(0, 1.5 - r * 0.7); add(new THREE.DodecahedronGeometry(rnd(0.35, 0.8), 0), ['#3E3E3E', '#5D4037', '#263238', '#6D6D6D', '#4E4234'][i % 5], Math.cos(a) * r, h * rnd(0.6, 1) + 0.1, Math.sin(a) * r * 0.75); }
+      for (let i = 0; i < 22; i++) { const a = rnd(0, 6.3), r = rnd(0.2, 2.2), h = Math.max(0.1, 1.7 - r * 0.75); add(new THREE.IcosahedronGeometry(rnd(0.22, 0.4), 0), PLASTIC[i % PLASTIC.length], Math.cos(a) * r, h, Math.sin(a) * r * 0.75); }
+      for (let i = 0; i < 3; i++) { const t = add(new THREE.TorusGeometry(0.32, 0.12, 5, 10), '#1A1A1A', rnd(-1.6, 1.6), 0.15, rnd(-1.2, 1.2)); t.rotation.set(-Math.PI / 2 + rnd(-0.4, 0.4), 0, 0); }
+      for (let i = 0; i < 5; i++) add(new THREE.BoxGeometry(0.55, 0.4, 0.4), ['#E8E0C8', '#D7CCA8'][i % 2], rnd(-1.8, 1.8), 0.25, rnd(-1.4, 1.4));
     } else if (s.cat === 'open_dump') {
       for (let i = 0; i < 11; i++) { const a = rnd(0, 6.3), r = rnd(0, 0.9); add(new THREE.DodecahedronGeometry(rnd(0.3, 0.55), 0), ['#3E3E3E', '#5D4037', '#263238', '#6D6D6D'][i % 4], Math.cos(a) * r, rnd(0.1, 0.5), Math.sin(a) * r * 0.6); }
       for (let i = 0; i < 5; i++) add(new THREE.IcosahedronGeometry(0.32, 0), ['#FFFFFF', '#1E88E5', '#E53935'][i % 3], rnd(-1, 1), rnd(0.2, 0.7), rnd(-0.4, 0.4));
@@ -164,7 +170,7 @@ export function makeWorld() {
       for (let i = 0; i < 3; i++) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.28 - i * 0.05, 1.1 - i * 0.2, 5), new THREE.MeshBasicMaterial({ color: ['#FF7043', '#FFA726', '#FFEB3B'][i] })); f.position.set(rnd(-0.25, 0.25), 0.75, rnd(-0.2, 0.2)); f.userData.ph = rnd(0, 6); pile.add(f); fire.push(f); }
       for (let i = 0; i < 6; i++) { const p = new THREE.Mesh(new THREE.IcosahedronGeometry(0.35, 0), smokeMat.clone()); p.userData.t = i / 6; g.add(p); smoke.push(p); }
     }
-    const ring = new THREE.Mesh(new THREE.RingGeometry(1.45, 1.75, 24), new THREE.MeshBasicMaterial({ color: '#FFCC00', transparent: true, opacity: 0.85, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.19; g.add(ring);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(s.mega ? 2.45 : 1.45, s.mega ? 2.8 : 1.75, 28), new THREE.MeshBasicMaterial({ color: '#FFCC00', transparent: true, opacity: 0.85, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.19; g.add(ring);
     const marker = new THREE.Sprite(new THREE.SpriteMaterial({ map: markerTexture('todo', s.n), depthTest: false })); marker.scale.set(1.6, 1.6, 1); marker.position.y = 3; marker.renderOrder = 10; g.add(marker);
     const flowers = new THREE.Group(); g.add(flowers);
     for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.28, r = i ? 0.9 : 0; const f = new THREE.Group(); f.position.set(Math.cos(a) * r, 0.16, Math.sin(a) * r * 0.7); box(f, 0.05, 0.45, 0.05, '#2E7D32', 0, 0, 0); mesh(f, new THREE.IcosahedronGeometry(0.17, 0), ['#FF80AB', '#FFEB3B', '#FFFFFF', '#FF7043'][i % 4], 0, 0.5, 0); flowers.add(f); }
@@ -295,14 +301,14 @@ export function makeWorld() {
   function vfEnsure() {
     if (vf) return vf;
     const c = document.createElement('canvas'); c.width = 480; c.height = 360; c.className = 'vf';
-    try { vf = new THREE.WebGLRenderer({ canvas: c, antialias: true, preserveDrawingBuffer: true }); vf.setPixelRatio(1); vf.setSize(480, 360, false); } catch (e) { vf = null; }
+    try { vf = new THREE.WebGLRenderer({ canvas: c, antialias: true, preserveDrawingBuffer: true }); vf.setPixelRatio(1); vf.setSize(480, 360, false); vf.setClearColor('#BFE3F2', 1); } catch (e) { vf = null; }
     return vf;
   }
   function aimVf() {
     const n = nearSpot(3.6);
     if (n) {
       const s = SPOTS[n - 1].pos; let dx = P.x - s[0], dz = P.z - s[1]; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
-      vfCam.position.set(s[0] + dx * 3.3, 1.9, s[1] + dz * 3.3); vfCam.lookAt(s[0], 0.35, s[1]);
+      const k = SPOTS[n - 1].mega ? 5 : 3.3; vfCam.position.set(s[0] + dx * k, SPOTS[n - 1].mega ? 2.6 : 1.9, s[1] + dz * k); vfCam.lookAt(s[0], 0.5, s[1]);
       P.h = Math.atan2(-dx, -dz);
     } else {
       vfCam.position.set(P.x + Math.sin(P.h) * 0.2, 1.55, P.z + Math.cos(P.h) * 0.2);
@@ -348,7 +354,7 @@ export function makeWorld() {
     }
     return bd <= Math.max(44, Math.min(W, H) * 0.08) ? best : 0;
   }
-  function walkToSpot(n) { const s = SPOTS[n - 1].pos; let dx = P.x - s[0], dz = P.z - s[1]; const d = Math.hypot(dx, dz) || 1; P.target = [s[0] + (dx / d) * 1.9, s[1] + (dz / d) * 1.9]; P.stuck = 0; }
+  function walkToSpot(n) { const s = SPOTS[n - 1].pos; let dx = P.x - s[0], dz = P.z - s[1]; const d = Math.hypot(dx, dz) || 1; const k = SPOTS[n - 1].mega ? 2.9 : 1.9; P.target = [s[0] + (dx / d) * k, s[1] + (dz / d) * k]; P.stuck = 0; }
   let down = null;
   canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; });
   canvas.addEventListener('pointerup', (e) => {
@@ -426,13 +432,25 @@ export function makeWorld() {
     setJoy(x, y) { joy = { x, y }; },
     stop() { P.target = null; joy = { x: 0, y: 0 }; keys.clear(); },
     walkToSpot, nearSpot, pos: () => ({ x: P.x, z: P.z, h: P.h }),
-    teleport(n) { const s = SPOTS[n - 1].pos; let dx = START[0] - s[0], dz = START[1] - s[1]; const d = Math.hypot(dx, dz) || 1; P.x = s[0] + (dx / d) * 1.9; P.z = s[1] + (dz / d) * 1.9; collide(); P.target = null; },
+    teleport(n) { const s = SPOTS[n - 1].pos; let dx = START[0] - s[0], dz = START[1] - s[1]; const d = Math.hypot(dx, dz) || 1; const k = SPOTS[n - 1].mega ? 2.9 : 1.9; P.x = s[0] + (dx / d) * k; P.z = s[1] + (dz / d) * k; collide(); P.target = null; },
     isDirty: (n) => spots[n - 1].dirty,
     holdPhone(on) { ph.visible = on; },
     viewfinder() { return vfEnsure() ? vf.domElement : null; },
     vf(on) { vfOn = on; if (on) vfRender(); },
     vfAim: () => aimVf(),
     photo() { if (!vfEnsure()) return null; vfRender(); return vf.domElement.toDataURL('image/jpeg', 0.82); },
+    // A photo of a spot as it looked while still dirty, from the road side (used for the neighbour's report).
+    spotPhoto(n) {
+      if (!vfEnsure()) return null; const sp = spots[n - 1], s = sp.s.pos;
+      const was = [sp.pile.visible, sp.decal.material.color.clone(), sp.marker.visible, sp.ring.visible];
+      sp.pile.visible = true; sp.decal.material.color.set('#7A6A55'); sp.marker.visible = false; sp.ring.visible = false;
+      let dx = START[0] - s[0], dz = START[1] - s[1]; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+      vfCam.position.set(s[0] + dx * 3.3, 1.9, s[1] + dz * 3.3); vfCam.lookAt(s[0], 0.35, s[1]);
+      player.visible = false; vf.render(scene, vfCam); player.visible = true;
+      const url = vf.domElement.toDataURL('image/jpeg', 0.82);
+      sp.pile.visible = was[0]; sp.decal.material.color.copy(was[1]); sp.marker.visible = was[2]; sp.ring.visible = was[3];
+      return url;
+    },
     setOverview(o) { overview = o ? 1 : 0; },
     canMove: () => true, onFrame: null, onArrive: null, onTapSpot: null, onTapGround: null,
   };

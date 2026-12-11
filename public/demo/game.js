@@ -1,8 +1,8 @@
 // GEODHA: Clean Street Challenge. A booth game: walk a small street, report each garbage spot with a
 // copy of the GEODHA app on a virtual phone, file it on GBA Sahaaya and follow it until it is really clean.
 // Everything here is simulated in the page. State lives in memory only, so a reload starts fresh.
-import { makeWorld } from './world.js';
-import { CATS, cat, GENERIC, SIZES, SPOTS, EXTRA, ALL } from './data.js';
+import { makeWorld } from './world.js?v=20261211n';
+import { CATS, cat, GENERIC, SIZES, SPOTS, EXTRA, ALL } from './data.js?v=20261211n';
 
 const $ = (id) => document.getElementById(id);
 const A = (p) => new URL(p, import.meta.url).href;
@@ -49,7 +49,7 @@ const REMARKS = {
   littering: 'Area swept and litter cleared by the ward sweeping team.',
   open_dump: 'Black spot cleared and the area sprinkled.',
   construction_debris: 'Debris lifted by the C&D waste vehicle.',
-  plant_waste: 'Garden waste collected by the horticulture team.',
+  plant_waste: 'Garden waste picked up by the ward garbage team.',
   open_burning: 'Burning stopped and the waste was cleared.',
 };
 
@@ -229,7 +229,7 @@ function refresh() {
 function seedNeighbour() {
   if (G.reports.some((r) => r.neighbour)) return;
   later(() => { const r = G.reports.find((x) => x.neighbour); if (r && r.status === 'closed') notify({ from: 'GEODHA', title: 'Bonus: check a neighbour\'s report', body: `GBA closed a neighbour's report at ${EXTRA.name}. Walk to spot 6 and confirm it with a cleanup photo.`, open: () => home('account', { v: 'detail', id: r.id }) }); }, 45000);
-  G.reports.push({ id: 'GEO-2391', n: EXTRA.n, cat: EXTRA.cat, ai: EXTRA.ai, conf: EXTRA.conf, size: EXTRA.size, photo: cardSrc(6), landmark: 'the yellow house', desc: EXTRA.desc,
+  G.reports.push({ id: 'GEO-2391', n: EXTRA.n, cat: EXTRA.cat, ai: EXTRA.ai, conf: EXTRA.conf, size: EXTRA.size, photo: W.spotPhoto(EXTRA.n) || placeholder(EXTRA.n), landmark: 'the yellow house', desc: EXTRA.desc,
     day: 1, status: 'closed', neighbour: true, gba: { id: '10545872', attempts: 1, remarks: 'Black spot cleared and the lane swept.' }, history: [], replaces: null, closedDay: 1 });
   refresh();
 }
