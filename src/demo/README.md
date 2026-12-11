@@ -36,7 +36,7 @@ no network calls after the page loads. Run `python3 -m http.server` in `public/d
   Cancel / Submit Report.
 - **File on Sahaaya:** after a report, Submit to GBA Sahaaya is the main button, with the report details and other options folded away below it, as in the app. It files the complaint straight away (the real app's GBA
   account link and OTP are skipped to keep it quick) and shows its ID.
-- **Follow up:** GBA updates arrive as notifications on a fast clock (a game day is 8 seconds).
+- **Follow up:** GBA updates arrive as GEODHA app notifications that say "GBA/BBMP" (for example "GBA/BBMP closed your complaint"), on a fast clock (a game day is 8 seconds).
   - Spots 1 and 4: the truck comes, GBA closes it, the visitor confirms with a cleanup photo.
   - Spot 5 (burning on an empty plot): GBA closes it with "This is a private property. We will
     clean it, but this is the responsibility of the property owner." The cleanup photo still

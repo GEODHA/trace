@@ -453,19 +453,19 @@ function schedule(r, kind) {
   const k = r.run = (r.run > 0 ? r.run : 0) + 1; const ok = () => r.run === k && G.reports.includes(r);
   const s = spot(r.n), c = cat(r.cat), open = () => home('account', { v: 'detail', id: r.id });
   if (kind === 'clean' || kind === 'esc') {
-    later(() => { if (!ok() || r.status !== 'filed') return; r.status = 'progress'; notify({ from: 'GBA', title: 'Complaint in progress', body: `#${r.gba.id} ${c.label} at ${s.name}: the ward team is on it.`, open }); refresh(); }, kind === 'esc' ? 3500 : 5500);
+    later(() => { if (!ok() || r.status !== 'filed') return; r.status = 'progress'; notify({ from: 'GEODHA', title: 'GBA/BBMP complaint in progress', body: `#${r.gba.id} ${c.label} at ${s.name}: the GBA/BBMP ward team is on it.`, open }); refresh(); }, kind === 'esc' ? 3500 : 5500);
     later(async () => {
       if (!ok()) return; if (isCard(r.n)) r.cleaned = true; else if (W.isDirty(r.n)) { sfx.truck(); await W.truckClean(r.n); }
       if (!ok() || (r.status !== 'filed' && r.status !== 'progress')) return;
       const priv = r.n === 5;
       r.status = 'closed'; r.gba.remarks = priv ? PRIVATE : REMARKS[r.cat] || 'Work completed.'; r.closedDay = day();
-      notify({ from: 'GBA', title: 'Complaint closed', body: priv ? `#${r.gba.id} at ${s.name}: "This is a private property." Open it to read GBA's remarks.` : `#${r.gba.id} at ${s.name}. Is it really clean? Take a cleanup photo to confirm.`, open }); refresh();
+      notify({ from: 'GEODHA', title: 'GBA/BBMP closed your complaint', body: priv ? `#${r.gba.id} at ${s.name}: "This is a private property." Open it to read the GBA/BBMP remarks.` : `#${r.gba.id} at ${s.name}. Is it really clean? Take a cleanup photo to confirm.`, open }); refresh();
     }, kind === 'esc' ? 6000 : 8500);
   } else if (kind === 'fake') {
     later(() => {
       if (!ok() || (r.status !== 'filed' && r.status !== 'progress')) return;
       r.status = 'closed'; r.fake = true; r.gba.remarks = 'Work completed.'; r.closedDay = day();
-      notify({ from: 'GBA', title: 'Complaint closed', body: `#${r.gba.id} at ${s.name}: "Work completed." Go and check it.`, open }); refresh();
+      notify({ from: 'GEODHA', title: 'GBA/BBMP closed your complaint', body: `#${r.gba.id} at ${s.name}: "Work completed." Go and check it.`, open }); refresh();
     }, 9000);
   } else if (kind === 'silent') {
     later(() => { if (!ok() || r.status !== 'filed') return; r.noResp = true; notify({ from: 'GEODHA', title: 'No reply from GBA yet', body: `Your complaint about ${s.name} has had no update for 3 days. Open it to escalate.`, open }); refresh(); }, 15000);
@@ -473,7 +473,7 @@ function schedule(r, kind) {
     later(() => {
       if (!ok() || r.status !== 'filed') return;
       r.status = 'rejected'; r.gba.rejected = true; r.gba.remarks = 'We are clearing garbage daily. This is debris pertaining to the engineering department. Please file another complaint.';
-      notify({ from: 'GBA', title: 'Complaint rejected', body: `#${r.gba.id} at ${s.name} was rejected. Open it to see why.`, open }); refresh();
+      notify({ from: 'GEODHA', title: 'GBA/BBMP rejected your complaint', body: `#${r.gba.id} at ${s.name} was rejected. Open it to see why.`, open }); refresh();
     }, 6500);
   }
 }
