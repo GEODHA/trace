@@ -45,7 +45,7 @@ no network calls after the page loads. Run `python3 -m http.server` in `public/d
     confirms it.
   - Spot 2: GBA closes it but nobody cleaned it. A failed cleanup photo or "Yes, still there"
     offers a pretend call to GBA 1533 to escalate (which re-files it and gets it cleared fast), or
-    a plain Resubmit. After any report is submitted, "More you can do" also has a "Closed but not
+    a plain Resubmit. A plain resubmit is closed once more without cleaning, so 1533 can still be tried; a closed complaint's card also has a Call GBA 1533 button. After any report is submitted, "More you can do" also has a "Closed but not
     cleaned?" card pointing to 1533.
   - Spot 3: if the AI's wrong category (Dump) is left in, GBA rejects it with "We are clearing
     garbage daily. This is debris pertaining to the engineering department. Please file another
