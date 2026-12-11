@@ -69,7 +69,7 @@ const TASKS = [
   { id: 'card', pts: 40, t: 'Report a printed photo card', s: 'Snap one of the photos at the booth' },
   { id: 'landmark', pts: 15, t: 'Add a landmark', s: 'Type a landmark when you report, so the ward team finds it fast' },
   { id: 'neigh', pts: 40, t: 'Check a neighbour\'s report', s: 'GBA says spot 6 is clean. Go and confirm it with a cleanup photo' },
-  { id: 'think', pts: 30, t: 'Think it through', s: 'Answer two Think about it questions in the Blog tab' },
+  { id: 'think', pts: 30, t: 'Think it through', s: 'Answer two quick questions in the Blog tab' },
   { id: 'rights', pts: 20, t: 'Know your rights', s: 'Read the rules and fines for dumping' },
 ];
 const MAX = TASKS.reduce((a, t) => a + t.pts, 0) + 5 * 35;
@@ -618,39 +618,30 @@ const POSTS = [
   ['#16864F', 'The 4 streams of segregation', 'Wet, dry, sanitary and special care waste each go out separately.'],
   ['#2863A7', 'How a complaint gets fixed', 'Report, file on Sahaaya, follow up, then confirm the cleanup with a photo.'],
 ];
-// "Think about it": a question per kind of waste, so reporters think about causes, not only the cleanup.
+// Quick questions per kind of waste, short to read, each pointing to the GEODHA stall.
 const THINK = [
-  ['open_dump', 'Why do people keep dumping garbage at one wall?', ['The collection van misses some houses', 'It already looks like a dump, so more gets added', 'Nobody is watching'],
-    'Usually a mix of all three. A spot that already looks like a dump attracts more. Regular door-to-door collection, plus cleaning the spot and using it (plants, a painted wall), is what tends to stop it.',
-    'Ask neighbours whether the van comes daily. If it misses houses, that is the complaint to file.'],
-  ['construction_debris', 'Who should clear building debris from the road?', ['The builder or house owner', "GBA's daily garbage team", 'Anyone with a truck'],
-    "The builder or owner is responsible for their debris. In GBA it goes to the engineering side, not the daily garbage team, which is why a complaint under the wrong category can be rejected.",
-    'When you report debris, pick Debris so it reaches the right team.'],
-  ['open_burning', 'Why do people burn waste?', ['To get rid of it quickly', 'Collection does not reach them', 'They do not know the smoke is harmful'],
-    'Burning plastic gives off harmful smoke, and open burning of waste is not allowed under the waste rules. It usually stops when collection is regular and people know why it matters.',
-    'Talk to whoever is burning it, kindly. Often they just have nowhere else to put it.'],
-  ['plant_waste', 'What could happen to garden waste instead of dumping it?', ['Compost it', 'Burn it', 'Leave it by the road'],
-    'Dry leaves and fronds make good compost. Burning makes smoke, and roadside piles soon collect plastic too.',
-    'A shared compost corner in a park or apartment can take most of a street’s leaves.'],
-  ['littering', 'Why does litter keep piling up along a road?', ['There is no dustbin nearby', 'The bin overflows', 'People think one wrapper does not matter'],
-    'Often all three. A bin that is emptied on time, and a few people who speak up, keep a spot clean longer than a one-time cleanup.',
-    'Ask the ward for a bin with a fixed clearing time, and talk to the shops nearby.'],
+  ['open_dump', 'Why does one spot keep getting garbage?', ['The van misses some houses', 'It already looks like a dump', 'Nobody is watching'], 'Usually all three. A dirty spot invites more garbage.'],
+  ['construction_debris', 'Who should clear building debris?', ['The builder or owner', 'GBA garbage team', 'Anyone with a truck'], 'The builder or owner. GBA sends it to its engineering side.'],
+  ['open_burning', 'Why do people burn waste?', ['To get rid of it fast', 'Collection does not reach them', 'They do not know it is harmful'], 'All three. The smoke is toxic, and burning waste is banned.'],
+  ['plant_waste', 'What is best for garden waste?', ['Compost it', 'Burn it', 'Leave it by the road'], 'Compost it. Dry leaves make good manure.'],
+  ['littering', 'Why does litter keep piling up?', ['Nobody segregates waste', 'It is already dirty', 'One wrapper feels harmless'], 'All three. Dirt attracts more dirt.'],
 ];
 const vBlog = () => {
   const open = G.thinkOpen;
-  const qs = THINK.slice().sort((a, b) => (b[0] === open) - (a[0] === open)).map(([cid, q, opts, why, idea]) => {
+  const qs = THINK.slice().sort((a, b) => (b[0] === open) - (a[0] === open)).map(([cid, q, opts, ans]) => {
     const pick = G.think[cid], c = cat(cid);
     return `<div class="card qz ${cid === open ? 'hl2' : ''}" id="qz-${cid}"><p class="lbl"><span><span class="dot" style="background:${c.color}"></span> ${c.label}</span></p>
       <p class="t1">${esc(q)}</p>
       <div class="qo">${opts.map((o, i) => `<button class="${pick === i ? 'sel' : ''}" data-a="think" data-v="${cid}:${i}">${esc(o)}</button>`).join('')}</div>
-      ${pick != null ? `<div class="ans"><p>${esc(why)}</p><p><b>What could your street do?</b> ${esc(idea)}</p></div>` : '<p class="hint">Tap the answer you think fits best. There is no wrong answer.</p>'}</div>`;
+      ${pick != null ? `<div class="ans"><p>${esc(ans)}</p><p class="stall">${I.people}<span>Want to know more? Ask us at the GEODHA stall.</span></p></div>` : ''}</div>`;
   }).join('');
   return `${hdr('Blog', false, 'h1')}
-  <div class="card ask2"><span class="tile" style="background:#18231C">${I.people}</span><span><p class="t1">Want to understand this problem better?</p><p class="t2">Approach the GEODHA team at the booth. We are happy to talk it through.</p></span></div>
-  <p class="lbl"><span>Think about it</span></p>${qs}
+  <div class="card ask2"><span class="tile" style="background:#18231C">${I.people}</span><span><p class="t1">Curious about a problem?</p><p class="t2">Talk to the GEODHA team at the stall.</p></span></div>
+  <p class="lbl"><span>Quick questions</span></p>${qs}
   <p class="lbl"><span>Read more</span></p>
   ${POSTS.map(([c, t, s]) => `<button class="card tap blog" data-a="realOnly"><div class="im" style="background:${c};color:#fff">${I.book}</div><div class="tx"><p class="t1">${t}</p><p class="t2">${s}</p></div></button>`).join('')}`;
 };
+
 
 // ---------- Account tab ----------
 function vAccount() {

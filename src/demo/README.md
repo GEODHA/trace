@@ -26,7 +26,7 @@ no network calls after the page loads. Run `python3 -m http.server` in `public/d
 ## What a visitor does
 
 - **Walk:** joystick or tap the ground on a phone; WASD, arrow keys or a click on a computer.
-  `P` or the green Open phone button opens the phone; the round ✕ at its top right, a swipe down (from the strip above it, or from the screen when it is scrolled to the top) or `Esc` closes it. It always opens on the Report
+  `P` or the green Open phone button opens the phone; the round ✕ at its top right, a swipe down (from the strip above it, or from the screen when it is scrolled to the top) or `Esc` closes it. The street behind the open phone is darkened so the phone stands out. It always opens on the Report
   tab, where a Next step card says what to do and has a button for it. On a computer the phone sits on the right and the street stays
   playable.
 - **Report:** the phone's Report tab shows a live camera view of the street. Near a spot, a tap
@@ -58,9 +58,9 @@ no network calls after the page loads. Run `python3 -m http.server` in `public/d
 
 The Map tab shows every spot's status and can walk the player there.
 
-The Blog tab opens with "Want to understand this problem better? Approach the GEODHA team at the
-booth." Below it, "Think about it" asks one question per kind of waste (why it keeps happening,
-who should clear it). Any answer reveals a short explanation and one thing the street could do.
+The Blog tab opens with "Curious about a problem? Talk to the GEODHA team at the stall." Below
+it, "Quick questions" asks one short question per kind of waste. Any answer shows a one-line answer
+and "Want to know more? Ask us at the GEODHA stall.", so the quiz leads people to talk to the team.
 After a report, a "Why does this keep happening?" card opens the question for that category.
 Answering two completes the bonus task "Think it through". The blog articles and a few app cards
 are placeholders that say they are in the real app.
