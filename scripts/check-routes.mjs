@@ -27,8 +27,12 @@ scan(join(root, 'src/app'));
 // Server routes: files and folders in functions/.
 const serverPaths = new Set(readdirSync(join(root, 'functions')).map((e) => e.replace(/\.ts$/, '')));
 
+// Static folders in public/ (such as the booth demo in public/demo) are served as they are.
+const publicPaths = new Set(readdirSync(join(root, 'public')).filter((e) => statSync(join(root, 'public', e)).isDirectory()));
+
 for (const { name, to } of links) {
   if (appPaths.has(name)) problems.push(`/${name} is both a short link and an app route (src/app/${name}). Remove one.`);
+  if (publicPaths.has(name)) problems.push(`/${name} is both a short link and a static folder (public/${name}). Remove one.`);
   if (!existsSync(join(root, `functions/${name}.ts`))) problems.push(`Short link "${name}" has no functions/${name}.ts, so it would not redirect.`);
   if (!/^https:\/\//.test(to)) problems.push(`Short link "${name}" must go to an https:// address.`);
 }
@@ -44,17 +48,22 @@ for (const s of new Set(slugs)) if (slugs.filter((x) => x === s).length > 1) pro
 if (!appPaths.has('f')) problems.push('Form links (src/app/f) are missing.');
 
 // The demo must not reach real data: no Firebase, no Trace data layer, no /api calls.
-const FORBIDDEN = [/from ['"]firebase/, /['"]@\/(lib|drafts|gform|form)['"]/, /['"]\.\.?\/(lib|drafts|gform|form)['"]/, /firebase\/functions/, /['"]\/api\//];
+const FORBIDDEN = [/from ['"]firebase/, /firebaseio\.com|firestore\.googleapis|gstatic\.com\/firebasejs/, /['"]@\/(lib|drafts|gform|form)['"]/, /['"]\.\.?\/(lib|drafts|gform|form)['"]/, /firebase\/functions/, /['"]\/api\//];
 function demoFiles(dir) {
   if (!existsSync(dir)) return [];
   return readdirSync(dir).flatMap((e) => {
     const full = join(dir, e);
-    return statSync(full).isDirectory() ? demoFiles(full) : /\.(tsx?|jsx?)$/.test(e) ? [full] : [];
+    if (e === 'three.module.min.js') return []; // vendored three.js (MIT), unchanged
+    return statSync(full).isDirectory() ? demoFiles(full) : /\.(tsx?|jsx?|html)$/.test(e) ? [full] : [];
   });
 }
-for (const file of [...demoFiles(join(root, 'src/demo')), ...demoFiles(join(root, 'src/app/demo'))]) {
+const DEMO_DIRS = ['src/demo', 'src/app/demo', 'public/demo'];
+for (const file of DEMO_DIRS.flatMap((d) => demoFiles(join(root, d)))) {
   const text = readFileSync(file, 'utf8');
   for (const rule of FORBIDDEN) if (rule.test(text)) problems.push(`${file.slice(root.length)} reaches real data (${rule}). The demo must stay mock-only; see src/demo/README.md.`);
+}
+if (existsSync(join(root, 'public/demo')) && existsSync(join(root, 'src/app/demo'))) {
+  problems.push('Both public/demo and src/app/demo exist. Keep one demo (src/demo/README.md).');
 }
 if (existsSync(join(root, 'src/app/demo')) && links.some((l) => l.name === 'demo')) {
   problems.push('src/app/demo exists but /demo still redirects: remove the demo short link (src/demo/README.md).');
