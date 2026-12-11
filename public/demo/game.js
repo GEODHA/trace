@@ -2,7 +2,7 @@
 // copy of the GEODHA app on a virtual phone, file it on GBA Sahaaya and follow it until it is really clean.
 // Everything here is simulated in the page. State lives in memory only, so a reload starts fresh.
 import { makeWorld } from './world.js';
-import { CATS, cat, GENERIC, SIZES, SPOTS } from './data.js';
+import { CATS, cat, GENERIC, SIZES, SPOTS, EXTRA, ALL } from './data.js';
 
 const $ = (id) => document.getElementById(id);
 const A = (p) => new URL(p, import.meta.url).href;
@@ -67,6 +67,8 @@ const TASKS = [
   { id: 'follow', pts: 30, t: 'Answer a follow-up', s: '"Is this issue still there?"' },
   { id: 'share', pts: 30, t: 'Share a report', s: 'Get more people to notice a spot' },
   { id: 'card', pts: 40, t: 'Report a printed photo card', s: 'Snap one of the photos at the booth' },
+  { id: 'landmark', pts: 15, t: 'Add a landmark', s: 'Type a landmark when you report, so the ward team finds it fast' },
+  { id: 'neigh', pts: 40, t: 'Check a neighbour\'s report', s: 'GBA says spot 6 is clean. Go and confirm it with a cleanup photo' },
   { id: 'think', pts: 30, t: 'Think it through', s: 'Answer two Think about it questions in the Blog tab' },
   { id: 'rights', pts: 20, t: 'Know your rights', s: 'Read the rules and fines for dumping' },
 ];
@@ -95,7 +97,7 @@ const CARD_DEF = {
 };
 const isCard = (n) => n > 10;
 const spot = (n) => {
-  if (!isCard(n)) return SPOTS[n - 1];
+  if (!isCard(n)) return ALL[n - 1];
   const k = n - 10, [c, size, desc] = CARD_DEF[k];
   return { n, card: k, cat: c, ai: c, conf: 90, size, desc, name: `Photo card ${k}`, street: 'Near the SolveCon booth', pos: null };
 };
@@ -134,7 +136,7 @@ if (fallback) {
     reset() { here = 0; dirty.fill(1); drawFallback(); },
     walkToSpot(n) { here = n; drawFallback(); W.onFrame && W.onFrame(here); },
     teleport(n) { here = n; drawFallback(); W.onFrame && W.onFrame(here); },
-    nearSpot: () => here, pos: () => ({ x: here ? SPOTS[here - 1].pos[0] : 0, z: here ? SPOTS[here - 1].pos[1] : 0 }),
+    nearSpot: () => here, pos: () => ({ x: here ? ALL[here - 1].pos[0] : 0, z: here ? ALL[here - 1].pos[1] : 0 }),
     isDirty: (n) => !!dirty[n], viewfinder: () => null, photo: () => null, canMove: () => true, onFrame: null,
   };
 }
@@ -155,10 +157,10 @@ function placeholder(n) {
   const c = document.createElement('canvas'); c.width = 480; c.height = 360; const x = c.getContext('2d');
   x.fillStyle = '#9BD06A'; x.fillRect(0, 0, 480, 360); x.fillStyle = '#7A6A55'; x.beginPath(); x.ellipse(240, 220, 170, 80, 0, 0, 7); x.fill();
   if (!isCard(n)) for (let i = 0; i < 40; i++) { x.fillStyle = ['#E53935', '#FDD835', '#1E88E5', '#ECEFF1', '#8D6E63'][i % 5]; x.fillRect(110 + ((i * 53) % 260), 170 + ((i * 29) % 90), 22, 14); }
-  x.fillStyle = '#18231C'; x.font = '800 28px Inter, sans-serif'; if (isCard(n)) x.fillText('Spot cleaned', 20, 336); else x.fillText(`Spot ${n}: ${SPOTS[n - 1].name}`, 20, 44); return c.toDataURL('image/jpeg', 0.8);
+  x.fillStyle = '#18231C'; x.font = '800 28px Inter, sans-serif'; if (isCard(n)) x.fillText('Spot cleaned', 20, 336); else x.fillText(`Spot ${n}: ${ALL[n - 1].name}`, 20, 44); return c.toDataURL('image/jpeg', 0.8);
 }
 const cardSrc = (i) => A(`img/card${i}.jpg`);
-function snapPhoto(n) { const p = W.photo(); if (p) return p; const s = SPOTS[n - 1]; return s.card ? cardSrc(s.card) : placeholder(n); }
+function snapPhoto(n) { const p = W.photo(); if (p) return p; const s = ALL[n - 1]; return s.card ? cardSrc(s.card) : placeholder(n); }
 
 // ---------- Small UI helpers ----------
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove('show'), 2300); }
@@ -218,11 +220,18 @@ function back() { if (V.length > 1) V.pop(); SHEET = null; render(true); }
 function tab(t) { TAB = t; V = [{ v: 'tab' }]; SHEET = null; render(true); }
 function home(t, v) { TAB = t; V = [{ v: 'tab' }]; if (v) V.push(v); SHEET = null; render(true); }
 function refresh() {
-  SPOTS.forEach((s) => W.setMarker(s.n, markerFor(s.n)));
+  ALL.forEach((s) => W.setMarker(s.n, markerFor(s.n)));
   updPrompt(); badge();
   if (!phoneOpen) return;
   const a = document.activeElement; if (a && a.tagName === 'INPUT' && $('scr').contains(a)) return;
   render();
+}
+function seedNeighbour() {
+  if (G.reports.some((r) => r.neighbour)) return;
+  later(() => { const r = G.reports.find((x) => x.neighbour); if (r && r.status === 'closed') notify({ from: 'GEODHA', title: 'Bonus: check a neighbour\'s report', body: `GBA closed a neighbour's report at ${EXTRA.name}. Walk to spot 6 and confirm it with a cleanup photo.`, open: () => home('account', { v: 'detail', id: r.id }) }); }, 45000);
+  G.reports.push({ id: 'GEO-2391', n: EXTRA.n, cat: EXTRA.cat, ai: EXTRA.ai, conf: EXTRA.conf, size: EXTRA.size, photo: cardSrc(6), landmark: 'the yellow house', desc: EXTRA.desc,
+    day: 1, status: 'closed', neighbour: true, gba: { id: '10545872', attempts: 1, remarks: 'Black spot cleared and the lane swept.' }, history: [], replaces: null, closedDay: 1 });
+  refresh();
 }
 function markerFor(n) { const r = active(n); if (!r) return 'todo'; return { new: 'todo', rejected: 'todo', filed: 'sent', progress: 'sent', closed: 'closed', resolved: 'done' }[r.status] || 'todo'; }
 
@@ -252,15 +261,15 @@ const statusTag = (r) => ({
 }[r.status]);
 
 // ---------- Report tab: StepCapture ----------
-function nearestStreet() { const p = W.pos(); let b = SPOTS[0], bd = 1e9; for (const s of SPOTS) { const d = Math.hypot(s.pos[0] - p.x, s.pos[1] - p.z); if (d < bd) { bd = d; b = s; } } return b.street; }
+function nearestStreet() { const p = W.pos(); let b = SPOTS[0], bd = 1e9; for (const s of ALL) { const d = Math.hypot(s.pos[0] - p.x, s.pos[1] - p.z); if (d < bd) { bd = d; b = s; } } return b.street; }
 let MODE = 'street';
 function nextStep() {
   const card = MODE === 'card';
-  const rs = G.reports.filter((r) => isCard(r.n) === card).sort((x, y) => (y.n === NEAR) - (x.n === NEAR));
+  const rs = G.reports.filter((r) => isCard(r.n) === card && (!r.neighbour || r.n === NEAR)).sort((x, y) => (y.n === NEAR) - (x.n === NEAR));
   for (const r of rs) {
     if (r.status === 'new') return [`File ${where(r.n)} on GBA Sahaaya so the ward office gets it.`, 'Submit to Sahaaya', 'sahaaya', r.id];
     if (r.status === 'rejected') return [`GBA rejected ${where(r.n)}. See why, then report it again.`, 'Open report', 'open', r.id];
-    if (r.status === 'closed') return [`GBA says ${where(r.n)} is done. Check that it is really clean.`, 'Open report', 'open', r.id];
+    if (r.status === 'closed') return [r.neighbour ? `A neighbour reported spot ${r.n} and GBA says it is clean. Confirm it with a cleanup photo.` : `GBA says ${where(r.n)} is done. Check that it is really clean.`, r.neighbour ? 'Take cleanup photo' : 'Open report', r.neighbour ? 'cleanup' : 'open', r.id];
     if (r.status === 'filed' && r.noResp) return [`No reply from GBA on ${where(r.n)}. Escalate it.`, 'Open report', 'open', r.id];
   }
   if (card) return [G.reports.some((r) => isCard(r.n)) ? 'Report another photo card, or switch to Street to clean up the street.' : 'Snap one of the printed photos at the booth, or tap the card you have.'];
@@ -268,6 +277,8 @@ function nextStep() {
   if (n && !a) return [`Spot ${n} is in frame. Tap the camera to report it.`];
   const left = SPOTS.filter((s) => !active(s.n)).length;
   if (left) return [`Walk to a yellow marker. ${left} spot${left > 1 ? 's' : ''} left to report.`, 'Show on map', 'tab', 'map'];
+  const nb = G.reports.find((r) => r.neighbour && r.status === 'closed');
+  if (nb && G.reports.length > 3) return [`Bonus: a neighbour's report at spot ${nb.n} was closed by GBA. Go and check it.`, 'Show on map', 'mapPin', String(nb.n)];
   if (!G.docMade) return ['All spots reported. Make your ward report.', 'Open Account', 'tab', 'account'];
   if (!G.done.has('docShare')) return ['Share your ward report with your neighbours.', 'Open Account', 'tab', 'account'];
   return ['Waiting for GBA. Updates arrive as notifications.'];
@@ -286,9 +297,7 @@ function vCapture() {
   return `<div class="hdr m"><h1>Report Waste</h1>${sw}</div>${nextCard()}
   ${cam}
   <div class="card loc"><div class="rowc"><span class="tile soft">${I.pin}</span><span style="flex:1;min-width:0"><p class="t1">GPS location</p><p class="t2" id="gpsT">${esc(nearestStreet())}, Bengaluru</p><p class="cap">Tap to adjust</p></span></div>
-  <p class="auto">${I.spark}<span>GEODHA auto-detects your location when you take a photo.</span></p></div>
-  <button class="card tap rowc" data-a="realOnly"><span class="tile" style="background:#dc2626">${I.bug}</span><span><p class="t1">Help fight dengue<span class="beta">BETA</span></p><p class="t2">Check and report possible breeding spots.</p></span><span class="chev">${I.chev}</span></button>
-  <button class="card tap rowc" data-a="realOnly"><span class="tile" style="background:#16864F">${I.truck}</span><span><p class="t1">Garbage truck came today?</p><p class="t2">Track daily collection in your ward.</p></span><span class="chev">${I.chev}</span></button>`;
+  <p class="auto">${I.spark}<span>GEODHA auto-detects your location when you take a photo.</span></p></div>`;
 }
 function updCap() {
   const ov = $('capOv'); const v = view();
@@ -296,17 +305,17 @@ function updCap() {
   if (ov && v.v === 'tab') {
     const nc = $('nextC'); if (nc) { const h = nextCard(); if (nc.outerHTML !== h) nc.outerHTML = h; }
     const n = NEAR, r = n && active(n);
-    if (img) img.src = n ? (SPOTS[n - 1].card ? cardSrc(SPOTS[n - 1].card) : placeholder(n)) : placeholder(1);
+    if (img) img.src = n ? (ALL[n - 1].card ? cardSrc(ALL[n - 1].card) : placeholder(n)) : placeholder(1);
     if (n && (!r || r.status === 'rejected')) ov.innerHTML = `<div class="fr hit"></div><span class="okb">Spot ${n} in frame</span><div class="ov2"><div class="shut">${I.cam}</div><b>Tap to take photo</b><small>Keep the waste issue clearly in frame.</small></div>`;
-    else if (n && r) ov.innerHTML = `<div class="fr"></div><div class="warnb">${r.status === 'resolved' ? `Spot ${n} is verified clean.` : `You already reported spot ${n}. Tap to open it.`}</div><div class="ov2"><b>${esc(SPOTS[n - 1].name)}</b><small>${r.status === 'resolved' ? 'Nice work.' : 'Follow it up from your report.'}</small></div>`;
+    else if (n && r) ov.innerHTML = `<div class="fr"></div><div class="warnb">${r.status === 'resolved' ? `Spot ${n} is verified clean.` : r.neighbour ? `A neighbour reported spot ${n}. Tap to open it.` : `You already reported spot ${n}. Tap to open it.`}</div><div class="ov2"><b>${esc(ALL[n - 1].name)}</b><small>${r.status === 'resolved' ? 'Nice work.' : r.neighbour ? 'GBA says it is clean. Confirm it with a cleanup photo.' : 'Follow it up from your report.'}</small></div>`;
     else ov.innerHTML = `<div class="fr"></div><div class="warnb">${isWide() ? 'Walk up to a yellow marker to report it.' : 'Close the phone and walk up to a yellow marker.'}</div><div class="ov2"><div class="shut">${I.cam}</div><b>Tap to take photo</b><small>Keep the waste issue clearly in frame.</small></div>`;
     const g = $('gpsT'); if (g) g.textContent = `${nearestStreet()}, Bengaluru`;
   }
   if (ov && v.v === 'clean') {
     const r = byId(v.id), ok = NEAR === r.n;
-    if (img) img.src = ok ? (W.isDirty(r.n) ? (SPOTS[r.n - 1].card ? cardSrc(SPOTS[r.n - 1].card) : placeholder(r.n)) : placeholder(r.n)) : placeholder(r.n);
+    if (img) img.src = ok ? (W.isDirty(r.n) ? (ALL[r.n - 1].card ? cardSrc(ALL[r.n - 1].card) : placeholder(r.n)) : placeholder(r.n)) : placeholder(r.n);
     ov.innerHTML = ok ? `<div class="fr hit"></div><span class="okb">At spot ${r.n}</span><div class="ov2"><div class="shut">${I.cam}</div><b>Take cleanup photo</b><small>Same spot, same angle as before.</small></div>`
-      : `<div class="fr"></div><div class="warnb">Move within about 300 metres of the report and take a new photo.</div><div class="ov2"><b>${isWide() ? `Walk to spot ${r.n}: ${esc(SPOTS[r.n - 1].name)}` : `Close the phone and walk to spot ${r.n}`}</b></div>`;
+      : `<div class="fr"></div><div class="warnb">Move within about 300 metres of the report and take a new photo.</div><div class="ov2"><b>${isWide() ? `Walk to spot ${r.n}: ${esc(ALL[r.n - 1].name)}` : `Close the phone and walk to spot ${r.n}`}</b></div>`;
   }
 }
 
@@ -338,7 +347,7 @@ function vReview() {
     <div class="sz"><span class="t1">Size <button class="qm" data-a="sizeHelp" aria-label="Explain size estimates">?</button></span><div class="sseg">${SIZES.map(([id, l]) => `<button class="${id === D.size ? 'sel' : ''}" data-a="size" data-v="${id}">${l}</button>`).join('')}</div></div>
     ${D.sizeHelp ? '<div class="more"><p><b>Small:</b> fits in one bag.</p><p><b>Medium:</b> a handcart load.</p><p><b>Large:</b> needs a truck.</p></div>' : ''}</div>
   <div class="fld"><span class="fl">Description</span><div class="desc">${esc(desc)}</div><p class="hint">${I.spark} Written by AI, edit if needed</p></div>
-  <div class="fld"><span class="fl">Landmark (optional)</span><input class="inp" id="lm" maxlength="60" placeholder="Nearby shop, junction, gate..." value="${esc(D.landmark)}"></div>`;
+  <div class="fld"><span class="fl">Landmark (optional)${G.done.has('landmark') ? '' : ' <span class="tag o" style="margin-left:6px">+15 bonus</span>'}</span><input class="inp" id="lm" maxlength="60" placeholder="Nearby shop, junction, gate..." value="${esc(D.landmark)}"></div>`;
   return `${hdr('Review Details', false)}${locCard(s, !busy || D.step >= 3)}${busy ? think : fields}
   <div class="navb"><button class="btn w" data-a="cancel">✕ Cancel</button><button class="btn" data-a="submitReport" ${busy ? 'disabled' : ''}>${busy ? '<span class="mini-spin w"></span> Analyzing Photo' : `${I.check} Submit Report`}</button></div>`;
 }
@@ -356,26 +365,32 @@ async function submitReport() {
   G.reports.push(r); D = null;
   const first = G.reports.filter((x) => x.n === r.n).length === 1;
   if (isCard(r.n)) complete('card'); else if (first) addPts(10, 'Report submitted');
+  if (r.landmark && r.landmark.length >= 3) complete('landmark');
   if (d.edited && r.cat === s.cat && s.ai !== s.cat) complete('ai');
   if (old && old.status === 'replaced' && old.gba && old.gba.rejected) complete('again');
   if (count(() => true) === 5) complete('report');
   if (count(() => true) === 5 && !G.docNoted) { G.docNoted = true; later(() => notify({ from: 'GEODHA', title: 'Ward report unlocked', body: 'All 5 spots are reported. Create a documentation report from the Account tab.', open: () => tab('account') }), 2500); }
-  swap({ v: 'submitted', id: r.id }); refresh();
+  FOLD = {}; swap({ v: 'submitted', id: r.id }); refresh();
 }
 const vPosting = () => `${hdr('Submit Report', false)}<div class="spin"></div><p class="center t1">Submitting…</p><div class="api"><span class="m">POST</span> /v1/reports <span class="d">→</span> 201 Created</div>`;
+let FOLD = {};
 function vSubmitted(v) {
-  const r = byId(v.id), c = cat(r.cat), s = spot(r.n);
+  const r = byId(v.id), c = cat(r.cat), s = spot(r.n), why = THINK.find((t) => t[0] === r.cat);
+  const fold = (k, title, sum, body) => `<div class="fold ${FOLD[k] ? 'on' : ''}"><button class="fh" data-a="fold" data-v="${k}" aria-expanded="${!!FOLD[k]}"><b>${title}</b><span class="sum">${sum}</span><span class="chev">${I.chev}</span></button>${FOLD[k] ? `<div class="in">${body}</div>` : ''}</div>`;
+  const main = r.status === 'new'
+    ? `<div class="card prim"><div class="ph1"><span class="tile" style="background:#2563eb">${I.gov}</span><span><p class="t1">Send it to GBA now</p><p class="t2">Make it an official complaint, so the ward office has to respond.</p></span></div>
+      <button class="btn b big" data-a="sahaaya" data-v="${r.id}">${I.gov} Submit to GBA Sahaaya</button></div>`
+    : `<div class="sah"><div class="h">GBA Sahaaya</div><p class="t1" style="margin-top:4px">${r.gba ? `Complaint filed · ID ${r.gba.id}` : 'Complaint sent'}</p><p class="t2">GBA updates arrive as notifications.</p></div>`;
   return `<div class="hdr"><h2>Report submitted</h2><button class="bk" data-a="cancel" aria-label="Close">✕</button></div>
   <div class="ok"><span class="c">${I.check}</span><span>Report submitted. Thanks for your contribution and support!</span></div>
-  <div class="card"><div class="kv"><span>Category</span><span><span class="dot" style="background:${c.color}"></span> ${c.label}</span></div><div class="kv"><span>Size</span><span>${esc(SIZES.find((x) => x[0] === r.size)[1])}</span></div>
+  ${main}
+  ${fold('det', 'Report details', `${c.label} · ${esc(s.street)}`, `<div class="card"><div class="kv"><span>Category</span><span><span class="dot" style="background:${c.color}"></span> ${c.label}</span></div><div class="kv"><span>Size</span><span>${esc(SIZES.find((x) => x[0] === r.size)[1])}</span></div>
   <div class="kv"><span>AI Summary</span><span>${esc(r.desc)}</span></div><div class="kv"><span>Location</span><span>${esc(s.street)}${r.landmark ? ', near ' + esc(r.landmark) : ''}</span></div>
-  <div class="links"><button class="tag" data-a="realOnly">${I.map} Map</button><button class="tag" data-a="photoR" data-v="${r.id}">${I.cards} Photo</button></div></div>
-  ${THINK.some((t) => t[0] === r.cat) ? `<button class="card tap rowc why" data-a="thinkAbout" data-v="${r.cat}"><span class="tile" style="background:#F7A23B;color:#18231C">?</span><span><p class="t1">Why does this keep happening?</p><p class="t2">${esc(THINK.find((t) => t[0] === r.cat)[1])}</p></span><span class="chev">${I.chev}</span></button>` : ''}
-  <p class="lbl">What you can do next</p>
-  ${actionCard('#2563eb', I.gov, 'Submit an Official Complaint', 'File a formal complaint with GBA and track it.', 'Submit to Sahaaya', 'sahaaya', r.id)}
+  <div class="links"><button class="tag" data-a="realOnly">${I.map} Map</button><button class="tag" data-a="photoR" data-v="${r.id}">${I.cards} Photo</button></div></div>`)}
+  ${fold('more', 'More you can do', 'Why it happens, your rights, getting help', `${why ? `<button class="card tap rowc why" data-a="thinkAbout" data-v="${r.cat}"><span class="tile" style="background:#F7A23B;color:#18231C">?</span><span><p class="t1">Why does this keep happening?</p><p class="t2">${esc(why[1])}</p></span><span class="chev">${I.chev}</span></button>` : ''}
   ${rightsCard()}
   ${actionCard('#7c3aed', I.people, 'Stuck? Get Help For Escalating Issues', 'Broseph volunteers can help escalate ignored complaints.', 'Visit broseph.in', 'broseph', '')}
-  ${actionCard('#16a34a', I.leaf, 'Segregation guide', '4 stream rules &amp; hard to recycle disposal options.', 'Open guide', 'seg', '')}
+  ${actionCard('#16a34a', I.leaf, 'Segregation guide', '4 stream rules &amp; hard to recycle disposal options.', 'Open guide', 'seg', '')}`)}
   <button class="btn w" data-a="myReports">Go to My Reports</button>`;
 }
 const actionCard = (col, ic, t, s, b, a, v) => `<div class="card act"><span class="tile" style="background:${col}">${ic}</span><span style="flex:1"><p class="t1">${t}</p><p class="t2">${s}</p><button class="btn sm" style="background:${col}" data-a="${a}" data-v="${v}">${b}</button></span></div>`;
@@ -553,6 +568,7 @@ async function verifyClean() {
   swap({ v: 'verifying', id: r.id }); await wait(3200); if (t !== token || view().v !== 'verifying') return;
   if (dirty(r)) { sfx.buzz(); return swap({ v: 'cleanFail', id: r.id, photo: v.photo }); }
   r.status = 'resolved'; r.after = v.photo; r.who = v.who; r.run = -1;
+  if (r.neighbour) complete('neigh');
   if (isCard(r.n)) { confetti(20); sfx.win(); toast('Cleanup verified'); } else { addPts(15, 'Cleanup verified'); W.bloom(r.n); confetti(30); sfx.win(); }
   swap({ v: 'detail', id: r.id }); refresh();
   if (count((x) => x.status === 'resolved') === 5) { complete('verify'); W.finale(); }
@@ -579,9 +595,9 @@ let mapSel = 0, mapList = false;
 const mx = (x) => ((x + 12) * 10).toFixed(1);
 function vMap() {
   const p = W.pos(); const col = { todo: '#FFCC00', sent: '#9CC2EE', closed: '#F7A23B', done: '#16864F' };
-  const pins = SPOTS.map((s) => { const k = markerFor(s.n); return `<g class="pin" data-a="pin" data-v="${s.n}"><circle cx="${mx(s.pos[0])}" cy="${mx(s.pos[1])}" r="${mapSel === s.n ? 13 : 11}" fill="${col[k]}" stroke="#18231C" stroke-width="3"/><text x="${mx(s.pos[0])}" y="${(+mx(s.pos[1]) + 4.5).toFixed(1)}" text-anchor="middle" font-weight="800" font-size="13" fill="${k === 'done' ? '#fff' : '#18231C'}">${k === 'done' ? '✓' : s.n}</text></g>`; }).join('');
-  const sel = mapSel && SPOTS[mapSel - 1], r = mapSel && active(mapSel);
-  const list = SPOTS.map((s) => { const a = active(s.n); return `<button class="card tap rowc" data-a="pin" data-v="${s.n}"><span class="tile" style="background:${cat(s.cat).color}">${s.n}</span><span style="flex:1"><p class="t1">${esc(s.name)}</p><p class="t2">${esc(s.street)}</p></span>${a ? statusTag(a) : '<span class="tag">Not reported</span>'}</button>`; }).join('');
+  const pins = ALL.map((s) => { const k = markerFor(s.n); return `<g class="pin" data-a="pin" data-v="${s.n}"><circle cx="${mx(s.pos[0])}" cy="${mx(s.pos[1])}" r="${mapSel === s.n ? 13 : 11}" fill="${col[k]}" stroke="#18231C" stroke-width="3"/><text x="${mx(s.pos[0])}" y="${(+mx(s.pos[1]) + 4.5).toFixed(1)}" text-anchor="middle" font-weight="800" font-size="13" fill="${k === 'done' ? '#fff' : '#18231C'}">${k === 'done' ? '✓' : s.n}</text></g>`; }).join('');
+  const sel = mapSel && ALL[mapSel - 1], r = mapSel && active(mapSel);
+  const list = ALL.map((s) => { const a = active(s.n); return `<button class="card tap rowc" data-a="pin" data-v="${s.n}"><span class="tile" style="background:${cat(s.cat).color}">${s.n}</span><span style="flex:1"><p class="t1">${esc(s.name)}</p><p class="t2">${esc(s.street)}</p></span>${a ? statusTag(a) : '<span class="tag">Not reported</span>'}</button>`; }).join('');
   return `${hdr(mapList ? 'Reports List' : 'Community Map', false, 'h1')}
   <div class="seg"><button class="${mapList ? '' : 'on'}" data-a="mapMode" data-v="0">Community Map</button><button class="${mapList ? 'on' : ''}" data-a="mapMode" data-v="1">Reports List</button></div>
   ${mapList ? list : `<div class="map"><svg viewBox="0 0 240 240" role="img" aria-label="Map of the street">
@@ -653,7 +669,7 @@ function vAccount() {
 function repCard(r) {
   const c = cat(r.cat), age = ageOf(r), ask = ['filed', 'progress', 'closed'].includes(r.status) && age >= 2;
   return `<div class="card rep" style="${r.status === 'replaced' ? 'opacity:.6' : ''}"><button class="top" data-a="open" data-v="${r.id}" style="border:0;background:none;padding:0;text-align:left;width:100%">
-    <img src="${r.photo}" alt=""><span style="flex:1"><p class="t1">${c.label} Report</p><p class="t2">${esc(spot(r.n).street)} · Day ${r.day}</p><span class="st">${statusTag(r)}${r.gba ? `<span class="tag">#${r.gba.id}</span>` : ''}</span></span></button>
+    <img src="${r.photo}" alt=""><span style="flex:1"><p class="t1">${c.label} Report</p><p class="t2">${esc(spot(r.n).street)} · ${r.neighbour ? 'Reported by a neighbour' : `Day ${r.day}`}</p><span class="st">${statusTag(r)}${r.gba ? `<span class="tag">#${r.gba.id}</span>` : ''}</span></span></button>
     ${ask ? followAsk(r, age) : ''}${r.status === 'new' ? `<button class="btn b sm" data-a="sahaaya" data-v="${r.id}">Submit to GBA</button>` : ''}</div>`;
 }
 const vDocBuild = () => `${hdr('Ward report', false)}<div class="spin"></div><p class="center t1">Building your report…</p><div class="api"><span class="m">POST</span> /v1/reports/ward-summary <span class="d">→</span> 200 · 1 page</div>`;
@@ -722,7 +738,7 @@ const ACT = {
   shareR: (id) => shareSheet('report', id), shareDoc: () => shareSheet('doc'), doShare: (v) => doShare(v),
   makeDoc: async () => { const t = token; go({ v: 'docBuild' }); await wait(1800); if (t !== token || view().v !== 'docBuild') return; G.docMade = true; swap({ v: 'doc' }); complete('doc'); },
   openDoc: () => go({ v: 'doc' }), dl: () => { toast('Saved: Ward cleanliness report.pdf'); sfx.ding(); },
-  pin: (n) => { mapSel = +n; render(); }, mapMode: (v) => { mapList = v === '1'; render(); },
+  pin: (n) => { mapSel = +n; render(); }, fold: (k) => { FOLD[k] = !FOLD[k]; render(); }, mapPin: (n) => { mapSel = +n; mapList = false; tab('map'); }, mapMode: (v) => { mapList = v === '1'; render(); },
   walk: (n) => { W.walkToSpot(+n); if (!isWide()) closePhone(); toast(`Walking to spot ${n}`); },
   pickCard: (i) => { SHEET = null; fromCard(+i, pickPhoto); },
 };
@@ -805,12 +821,12 @@ $('cam').addEventListener('change', (e) => {
 function updPrompt() {
   const el = $('prompt'); const n = NEAR;
   if (!G.started || ovOpen || (phoneOpen && !isWide()) || !n) { el.hidden = true; return; }
-  const s = SPOTS[n - 1], r = active(n);
+  const s = ALL[n - 1], r = active(n);
   const msg = !r ? 'Open your phone and take a photo' : {
     new: 'Reported. Now file it on GBA Sahaaya', rejected: 'GBA rejected this one. Report it again', filed: 'Complaint filed. Waiting for GBA',
     progress: 'GBA is working on it', closed: 'GBA says it is fixed. Is it really clean?', resolved: 'Verified clean. Nice work!',
   }[r.status];
-  el.innerHTML = `<b>Spot ${n} · ${esc(s.name)}</b><small>${msg}</small>`; el.hidden = false;
+  el.innerHTML = `<b>Spot ${n} · ${esc(s.name)}</b><small>${r && r.neighbour && r.status === 'closed' ? 'A neighbour reported this. Is it really clean?' : msg}</small>`; el.hidden = false;
 }
 W.onFrame = (near) => {
   if (near !== NEAR) { NEAR = near; updPrompt(); updCap(); badge(); }
@@ -862,7 +878,7 @@ function scorecard() {
 $('ov').addEventListener('click', (e) => {
   const b = e.target.closest('[data-o]'); if (!b) return; lastTap = performance.now(); sfx.unlock(); sfx.tap();
   const o = b.dataset.o;
-  if (o === 'start') { closeOv(); G.started = true; G.startAt = performance.now(); $('day').hidden = false; tickDay(); }
+  if (o === 'start') { closeOv(); G.started = true; G.startAt = performance.now(); seedNeighbour(); $('day').hidden = false; tickDay(); }
   if (o === 'close') closeOv();
   if (o === 'finish') scorecard();
   if (o === 'again') reset();

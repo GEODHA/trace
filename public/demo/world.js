@@ -1,6 +1,6 @@
 // The low-poly street: a walkable island with five garbage spots, a ward office and a garbage truck.
 import * as THREE from './three.module.min.js';
-import { SPOTS, DEPOT } from './data.js';
+import { ALL as SPOTS, DEPOT } from './data.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -413,10 +413,12 @@ export function makeWorld() {
       sp.dirty = true; sp.pile.visible = true; sp.fire.forEach((f) => (f.visible = true));
       sp.pieces.forEach((m) => { m.position.copy(m.userData.home); m.scale.setScalar(m.userData.sc); });
       sp.decal.material.color.set('#7A6A55'); sp.flowers.visible = false; sp.flowers.scale.setScalar(0.001); setMarker(sp.s.n, 'todo');
+      if (sp.s.extra) preClean(sp);
     }
     P.x = START[0]; P.z = START[1]; P.h = Math.PI; P.target = null; cam.tx = P.x; cam.tz = P.z;
   }
-  spots.forEach((sp) => (sp.dirty = true));
+  function preClean(sp) { sp.dirty = false; sp.pile.visible = false; sp.fire.forEach((f) => (f.visible = false)); sp.smoke.forEach((p) => (p.visible = false)); sp.decal.material = sp.decal.material.clone(); sp.decal.material.color.set('#9C8E78'); setMarker(sp.s.n, 'closed'); }
+  spots.forEach((sp) => { sp.dirty = true; if (sp.s.extra) preClean(sp); });
 
   const api = {
     is3d: true, layout, setMarker, flyReport, truckClean, bloom, finale, reset,

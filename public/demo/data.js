@@ -31,3 +31,7 @@ export const SPOTS = [
   { n: 5, card: 1, cat: 'open_burning', ai: 'open_burning', conf: 93, size: 'small', name: 'Empty plot', street: '5th Cross Road', pos: [10.3, 8.6],
     desc: 'Waste is being burned in an empty plot, sending smoke over the road.', route: [DEPOT, [9.8, 2.9], [10.2, 6.4]] },
 ];
+// A bonus spot: a neighbour already reported it and GBA has cleaned it. The visitor only confirms it with a cleanup photo.
+export const EXTRA = { n: 6, card: null, extra: true, cat: 'open_dump', ai: 'open_dump', conf: 90, size: 'medium', name: 'Lane by the houses', street: '1st Cross Road', pos: [-2.6, -6.6],
+  desc: 'Household garbage dumped at the corner of the lane, reported by a neighbour.', route: [] };
+export const ALL = [...SPOTS, EXTRA];

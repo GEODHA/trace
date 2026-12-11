@@ -34,7 +34,7 @@ no network calls after the page loads. Run `python3 -m http.server` in `public/d
   auto-detects your location when you take a photo"), a few seconds of AI reading the photo, then
   the AI suggestion card (spot 3 is deliberately wrong at 64%: it says Dump for building debris), size, description, landmark and
   Cancel / Submit Report.
-- **File on Sahaaya:** Submit to Sahaaya files the complaint straight away (the real app's GBA
+- **File on Sahaaya:** after a report, Submit to GBA Sahaaya is the main button, with the report details and other options folded away below it, as in the app. It files the complaint straight away (the real app's GBA
   account link and OTP are skipped to keep it quick) and shows its ID.
 - **Follow up:** GBA updates arrive as notifications on a fast clock (a game day is 8 seconds).
   - Spots 1 and 4: the truck comes, GBA closes it, the visitor confirms with a cleanup photo.
@@ -47,9 +47,13 @@ no network calls after the page loads. Run `python3 -m http.server` in `public/d
     garbage daily. This is debris pertaining to the engineering department. Please file another
     complaint." The visitor reports it again under Debris. Filed correctly the first time, it gets no reply
     for 3 days and the visitor escalates with a pretend call to GBA 1533.
+- **Neighbour's report (bonus):** spot 6, Lane by the houses, was reported by a neighbour and GBA
+  has already cleaned it. The visitor walks there and confirms it with a cleanup photo. A
+  notification points to it after about 45 seconds, and Next step suggests it once most spots are reported.
+- **Landmark (bonus):** typing a landmark on Review Details gives +15.
 - **Document and share:** once all five are reported, the Account tab builds a ward
   documentation report that can be shared (a pretend share sheet).
-- **Score:** 5 main and 8 bonus tasks. The scorecard links to Google Play, the App Store and
+- **Score:** 5 main and 10 bonus tasks. The scorecard links to Google Play, the App Store and
   @geodha_org on Instagram.
 
 The Map tab shows every spot's status and can walk the player there.
