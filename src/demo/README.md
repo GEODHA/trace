@@ -26,28 +26,44 @@ no network calls after the page loads. Run `python3 -m http.server` in `public/d
 ## What a visitor does
 
 - **Walk:** joystick or tap the ground on a phone; WASD, arrow keys or a click on a computer.
-  `P` or the green Open phone button opens and closes the phone. It always opens on the Report
+  `P` or the green Open phone button opens the phone; the round ✕ at its top right, a swipe down (from the strip above it, or from the screen when it is scrolled to the top) or `Esc` closes it. The street behind the open phone is darkened so the phone stands out. It always opens on the Report
   tab, where a Next step card says what to do and has a button for it. On a computer the phone sits on the right and the street stays
   playable.
 - **Report:** the phone's Report tab shows a live camera view of the street. Near a spot, a tap
   takes the photo and opens Review Details as in the app: the GPS location card ("GEODHA
   auto-detects your location when you take a photo"), a few seconds of AI reading the photo, then
-  the AI suggestion card (spot 4 is deliberately wrong at 64%), size, description, landmark and
+  the AI suggestion card (spot 3 is deliberately wrong at 64%: it says Dump for building debris), size, description, landmark and
   Cancel / Submit Report.
-- **File on Sahaaya:** Submit to Sahaaya files the complaint straight away (the real app's GBA
+- **File on Sahaaya:** after a report, Submit to GBA Sahaaya is the main button, with the report details and other options folded away below it, as in the app. It files the complaint straight away (the real app's GBA
   account link and OTP are skipped to keep it quick) and shows its ID.
 - **Follow up:** GBA updates arrive as notifications on a fast clock (a game day is 8 seconds).
-  - Spots 1 and 5: the truck comes, GBA closes it, the visitor confirms with a cleanup photo.
-  - Spot 2: GBA closes it but nobody cleaned it. A cleanup photo fails; "Yes, still there" or
-    Resubmit sends it back.
-  - Spot 3: no reply for 3 days. The visitor escalates with a pretend call to GBA 1533.
-  - Spot 4: if the AI's wrong category is left in, GBA rejects it and the visitor reports again.
+  - Spots 1 and 4: the truck comes, GBA closes it, the visitor confirms with a cleanup photo.
+  - Spot 5 (burning on an empty plot): GBA closes it with "This is a private property. We will
+    clean it, but this is the responsibility of the property owner." The cleanup photo still
+    confirms it.
+  - Spot 2: GBA closes it but nobody cleaned it. A failed cleanup photo or "Yes, still there"
+    offers a pretend call to GBA 1533 to escalate (which re-files it and gets it cleared fast), or
+    a plain Resubmit. After any report is submitted, "More you can do" also has a "Closed but not
+    cleaned?" card pointing to 1533.
+  - Spot 3: if the AI's wrong category (Dump) is left in, GBA rejects it with "We are clearing
+    garbage daily. This is debris pertaining to the engineering department. Please file another
+    complaint." The visitor reports it again under Debris, and that complaint is cleared as usual.
+- **Neighbour's report (bonus):** spot 6, Lane by the houses, was reported by a neighbour and GBA
+  has already cleaned it. The visitor walks there and confirms it with a cleanup photo. A
+  notification points to it after about 45 seconds, and Next step suggests it once most spots are reported.
+- **Landmark (bonus):** typing a landmark on Review Details gives +15.
 - **Document and share:** once all five are reported, the Account tab builds a ward
   documentation report that can be shared (a pretend share sheet).
-- **Score:** 5 main and 7 bonus tasks. The scorecard links to Google Play, the App Store and
+- **Score:** 5 main and 10 bonus tasks. The tasks list and the scorecard each have a round ✕ at the top right that goes back to the street (from the scorecard, play carries on). The scorecard links to Google Play, the App Store and
   @geodha_org on Instagram.
 
-The Map tab shows every spot's status and can walk the player there. Blog and a few app cards
+The Map tab shows every spot's status and can walk the player there.
+
+The Blog tab opens with "Curious about a problem? Talk to the GEODHA team at the stall." Below
+it, "Quick questions" asks one short question per kind of waste. Any answer shows a one-line answer
+and "Want to know more? Ask us at the GEODHA stall.", so the quiz leads people to talk to the team.
+After a report, a "Why does this keep happening?" card opens the question for that category.
+Answering two completes the bonus task "Think it through". The blog articles and a few app cards
 are placeholders that say they are in the real app.
 
 ## Rules: it must stay a demo
@@ -73,9 +89,12 @@ are placeholders that say they are in the real app.
 
 Card 1 open burning (spot 5), card 2 dumping (spot 2), card 3 construction debris (spot 3),
 card 4 plant waste (spot 4), cards 5 and 6 more dumping and cards 7 and 8 animals at garbage
-(all spot 2). Spot 1 (litter) has no card. "Use a printed photo card" on the Report tab opens the
+(all spot 2). Spot 1 (litter) has no card. Card mode on the Report tab opens the
 camera; the photo is compared on the phone with the eight card images (colour and layout, at a few
 crops and rotations). If it is not sure, the visitor taps the matching card.
+
+The Report screen has a Street / Card switch next to its title. Card mode shows a "Snap a photo card"
+button and the eight cards to tap directly, with a dot on cards already reported.
 
 A card makes its own report ("Photo card N, near the SolveCon booth"), separate from the five street
 spots: it does not move the player, change a street spot or count toward the five. It goes through
