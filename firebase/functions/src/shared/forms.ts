@@ -115,8 +115,6 @@ export const PRIVATE = 'Private vendor';
 export const DRY_WASTE = 'Dry waste (paper, plastic, cardboard, metal, glass, etc)';
 const OLD_DRY = ['Dry', 'Recyclable (paper, plastic, cardboard, metal, glass)'];
 const COLLECTED = [GBA, PRIVATE];
-/** Other ways waste is handled, asked as an optional extra since version 3. */
-const OTHER_DISPOSAL = ['Kabadiwala / waste picker', 'Composting on site', 'Mixed with residential bins', 'Burning', 'Dumping on road / vacant plot'];
 export const MIXED = 'Mixed waste';
 export const SEGREGATED = 'Segregated';
 const NEW = { field: 'house', is: NEW_HOUSE };
@@ -125,7 +123,7 @@ export const FORMS: FormDef[] = [
   {
     id: 'commercial-generator',
     slug: 'commercial',
-    version: 4,
+    version: 5,
     title: 'Commercial Waste Generator Survey',
     description: 'One response per shop, establishment or apartment.',
     editable: true,
@@ -205,7 +203,6 @@ export const FORMS: FormDef[] = [
       },
       { id: 'vendorPhone', type: 'phone', label: 'Collector / vendor phone', requiredUnless: { field: 'vendorPhoneNA', is: NA }, showIf: { field: 'collectorType', is: COLLECTED } },
       { id: 'vendorPhoneNA', type: 'multi', label: 'No phone number?', options: [NA], showIf: { field: 'collectorType', is: COLLECTED } },
-      { id: 'otherDisposal', type: 'multi', label: 'Is any waste also handled another way?', help: 'Optional. Tick all that apply.', options: OTHER_DISPOSAL, other: true },
       {
         id: 'collectionFrequency',
         type: 'choice',
@@ -333,14 +330,14 @@ export const OTHER = 'Other';
 /**
  * Brings answers saved under an older version of a form up to date, so older entries show and
  * complete correctly. Commercial survey version 2 asked one "Who takes the waste?" question
- * (disposalMethod); version 3 splits it into GBA or private collector (collectorType) and an
- * optional list of other ways the waste is handled (otherDisposal), and "Don't know" as a vendor
- * name became N.A. Version 4 merged "Dry" and "Recyclable" into one dry waste option and dropped
- * the vendor's monthly fee.
+ * (disposalMethod); version 3 replaced it with GBA or private collector (collectorType), and "Don't
+ * know" as a vendor name became N.A. Version 4 merged "Dry" and "Recyclable" into one dry waste
+ * option and dropped the vendor's monthly fee. Version 5 dropped the optional question on other
+ * ways the waste is handled (otherDisposal).
  */
 export function upgradeAnswers(formId: string, answers: Answers): Answers {
   if (formId !== 'commercial-generator') return answers;
-  const { disposalMethod, disposalMethod__other, vendorFee: _fee, ...rest } = answers;
+  const { disposalMethod, disposalMethod__other: _method, vendorFee: _fee, otherDisposal: _disposal, otherDisposal__other: _disposalOther, ...rest } = answers;
   const next: Answers = { ...rest };
   if (next.vendorName === DONT_KNOW) next.vendorName = NA;
   if (Array.isArray(next.wasteTypes) && next.wasteTypes.some((t) => OLD_DRY.includes(String(t))))
@@ -350,11 +347,6 @@ export function upgradeAnswers(formId: string, answers: Answers): Answers {
   if (old === 'GBA collection') next.collectorType ??= GBA;
   else if (old === PRIVATE) next.collectorType ??= PRIVATE;
   else if (old === "Don't know / owner not present") next.collectorType ??= NA;
-  else if (OTHER_DISPOSAL.includes(old) || old === OTHER) {
-    const list = Array.isArray(next.otherDisposal) ? (next.otherDisposal as string[]) : [];
-    next.otherDisposal = [...new Set([...list, old])];
-    if (old === OTHER && disposalMethod__other) next.otherDisposal__other ??= disposalMethod__other;
-  }
   return next;
 }
 

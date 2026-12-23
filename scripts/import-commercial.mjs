@@ -100,10 +100,10 @@ export function toReport(row) {
   const disposal = text(row['Disposal method']);
   const vendor = text(row['Vendor name']);
   // The workbook holds the old single "who takes the waste" answer; upgradeAnswers maps it onto
-  // the collector (GBA or private) and the optional other ways the waste is handled.
+  // the collector (GBA or private). Any other answer is kept in the import notes.
   const mapped = disposal && disposal !== forms.OTHER ? forms.upgradeAnswers(form.id, { disposalMethod: disposal }) : {};
   Object.assign(answers, mapped);
-  if (disposal && !Object.keys(mapped).length) notes.push(`Old disposal answer: ${disposal} (no detail)`);
+  if (disposal && !Object.keys(mapped).length) notes.push(`Old disposal answer: ${disposal}`);
   if (answers.collectorType === 'Private vendor') {
     if (forms.KNOWN_VENDORS.includes(vendor)) answers.vendorName = vendor;
     else if (/^don.?t know$/i.test(vendor)) answers.vendorName = forms.NA;
