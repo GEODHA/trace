@@ -47,10 +47,10 @@ function SavedThumb({ photo, onRemove }: { photo: PhotoAnswer; onRemove?: () => 
 function Thumb({ photo, onRemove }: { photo: DraftPhoto; onRemove?: () => void }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
-    const u = URL.createObjectURL(photo.blob);
+    const u = URL.createObjectURL(new Blob([photo.bytes], { type: 'image/jpeg' }));
     setUrl(u);
     return () => URL.revokeObjectURL(u);
-  }, [photo.blob]);
+  }, [photo.bytes]);
   return (
     <figure className="thumb">
       {url ? <img src={url} alt="Captured" /> : null}

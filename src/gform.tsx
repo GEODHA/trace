@@ -292,8 +292,9 @@ export function FormEditor({ draftId, onSubmitted, onCleared }: { draftId: strin
       return;
     }
     clearTimeout(timer.current);
+    // A phone that cannot save the draft can still send it.
+    await drafts.put(draft).catch(() => {});
     try {
-      await drafts.put(draft);
       await submitDraft(draft, setProgress);
       lastVehicle.set(draft.answers.vehicleNumber);
       latest.current = null;
@@ -303,9 +304,13 @@ export function FormEditor({ draftId, onSubmitted, onCleared }: { draftId: strin
       } else onSubmitted(form);
     } catch (e) {
       const message = errorMessage(e);
-      setSubmitError(`${message} Your answers are still saved on this phone.`);
-      const failed = { ...((await drafts.get(draft.id)) ?? draft), lastError: message };
-      await drafts.put(failed).catch(() => {});
+      const failed = { ...draft, lastError: message };
+      const kept = await drafts.put(failed).then(
+        () => true,
+        () => false,
+      );
+      setSaved(kept ? 'saved' : 'error');
+      setSubmitError(`${message} ${kept ? 'Your answers are still saved on this phone.' : 'Your answers could not be saved on this phone. Keep this page open and try again.'}`);
       setDraft(failed);
     } finally {
       setProgress('');

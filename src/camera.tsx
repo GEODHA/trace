@@ -53,7 +53,8 @@ async function render(source: CanvasImageSource, width: number, height: number, 
   ctx.fillStyle = '#fff';
   ctx.font = `600 ${size}px system-ui, sans-serif`;
   lines.forEach((l, i) => ctx.fillText(l, size * 0.7, canvas.height - size * (2 - i * 1.25)));
-  return new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not process the photo'))), 'image/jpeg', 0.8));
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not process the photo'))), 'image/jpeg', 0.8));
+  return blob.arrayBuffer();
 }
 
 const newKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -112,8 +113,8 @@ export function Camera({ onPhoto, onClose }: { onPhoto: (p: DraftPhoto) => void;
     setBusy(true);
     try {
       const at = Date.now();
-      const blob = await render(v, v.videoWidth, v.videoHeight, fresh, at);
-      onPhoto({ key: newKey(), blob, capturedAt: at, lat: fresh.lat, lng: fresh.lng, accuracyM: fresh.accuracyM });
+      const bytes = await render(v, v.videoWidth, v.videoHeight, fresh, at);
+      onPhoto({ key: newKey(), bytes, capturedAt: at, lat: fresh.lat, lng: fresh.lng, accuracyM: fresh.accuracyM });
     } finally {
       setBusy(false);
     }
@@ -138,8 +139,8 @@ export function Camera({ onPhoto, onClose }: { onPhoto: (p: DraftPhoto) => void;
       try {
         const bitmap = await createImageBitmap(file);
         const at = Date.now();
-        const blob = await render(bitmap, bitmap.width, bitmap.height, fresh, at);
-        onPhoto({ key: newKey(), blob, capturedAt: at, lat: fresh.lat, lng: fresh.lng, accuracyM: fresh.accuracyM });
+        const bytes = await render(bitmap, bitmap.width, bitmap.height, fresh, at);
+        onPhoto({ key: newKey(), bytes, capturedAt: at, lat: fresh.lat, lng: fresh.lng, accuracyM: fresh.accuracyM });
       } finally {
         setBusy(false);
       }
